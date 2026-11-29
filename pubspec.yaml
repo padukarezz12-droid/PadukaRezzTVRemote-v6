@@ -1,0 +1,28 @@
+name: paduka_rezz_tv_remote
+description: Paduka Rezz TV Remote - premium Flutter remote for Android TV over local Wi-Fi.
+publish_to: 'none'
+version: 6.0.0+11
+
+environment:
+  sdk: '>=3.12.2 <4.0.0'
+  flutter: '>=3.44.2'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  path_provider: ^2.1.5
+  shared_preferences: ^2.5.3
+  android_tv_remote:
+    git:
+      url: https://github.com/alexito8473/android_tv_remote.git
+      # The upstream repository currently exposes its Dart package from this branch.
+      # Pin a verified commit after a successful dependency resolution in CI.
+      ref: main
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

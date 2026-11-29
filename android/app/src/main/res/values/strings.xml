@@ -1,0 +1,5 @@
+<resources>
+    <string name="qs_tile_label">Paduka Rezz TV Remote</string>
+    <string name="qs_tile_description">Buka Paduka Rezz TV Remote</string>
+    <string name="qs_tile_description_saved">Buka remote untuk TV yang terakhir dipilih</string>
+</resources>

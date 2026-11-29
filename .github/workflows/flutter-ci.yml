@@ -1,0 +1,93 @@
+name: Paduka Rezz TV Remote CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-android-release:
+    name: Quality checks and Android release builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+          cache: true
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Generate missing Gradle Wrapper
+        shell: bash
+        run: |
+          if [[ ! -f android/gradlew || ! -f android/gradle/wrapper/gradle-wrapper.jar ]]; then
+            bash tooling/bootstrap_gradle_wrapper.sh
+          fi
+
+      - name: Show toolchain versions
+        run: |
+          flutter --version
+          dart --version
+          java -version
+          cd android && ./gradlew --version
+
+      - name: Resolve Flutter dependencies
+        run: flutter pub get
+
+      - name: Format Dart sources before analysis
+        run: dart format lib test
+
+      - name: Analyze Dart and Flutter code
+        run: flutter analyze
+
+      - name: Run unit and widget tests
+        run: flutter test --reporter expanded
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Build release Android App Bundle
+        run: flutter build appbundle --release
+
+      - name: Generate release checksums
+        shell: bash
+        run: |
+          sha256sum build/app/outputs/flutter-apk/app-release.apk | tee build/app/outputs/flutter-apk/SHA256SUMS.txt
+          if [[ -f build/app/outputs/bundle/release/app-release.aab ]]; then
+            sha256sum build/app/outputs/bundle/release/app-release.aab | tee -a build/app/outputs/flutter-apk/SHA256SUMS.txt
+          fi
+
+      - name: Upload APK and AAB artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: paduka-rezz-tv-remote-v6.0.0-android
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/bundle/release/app-release.aab
+            build/app/outputs/flutter-apk/SHA256SUMS.txt
+          if-no-files-found: warn
+          retention-days: 14
