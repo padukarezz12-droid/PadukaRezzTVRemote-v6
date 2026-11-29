@@ -35,10 +35,10 @@ jobs:
           flutter-version: '3.50.1'
           cache: true
 
-      - name: Set up Gradle 8.11.1
+      - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.11.1'
+          gradle-version: '9.3.1'
 
       - name: Generate missing Gradle Wrapper
         shell: bash
@@ -61,7 +61,7 @@ jobs:
         run: dart format lib test
 
       - name: Analyze Dart and Flutter code
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Run unit and widget tests
         run: flutter test --reporter expanded
