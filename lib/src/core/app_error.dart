@@ -4,7 +4,15 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 /// High-level grouping of failures shown in System Diagnostics.
-enum ErrorCategory { network, connection, authentication, pairing, permission, protocol, internal }
+enum ErrorCategory {
+  network,
+  connection,
+  authentication,
+  pairing,
+  permission,
+  protocol,
+  internal,
+}
 
 /// A classified, user-friendly description of a failure.
 ///
@@ -98,24 +106,36 @@ AppError classifyError(Object error, {DateTime? now}) {
       ? '${error.message} ${error.osError?.message ?? ''}'.toLowerCase()
       : '';
 
-  if (error is TimeoutException || text.contains('timed out') || text.contains('timeout')) {
+  if (error is TimeoutException ||
+      text.contains('timed out') ||
+      text.contains('timeout')) {
     return _build(
       errTimeout,
       ErrorCategory.connection,
       'Koneksi ke TV melewati batas waktu.',
-      const ['TV mati atau sedang standby', 'TV dan HP tidak di jaringan Wi-Fi yang sama', 'Sinyal Wi-Fi lemah'],
+      const [
+        'TV mati atau sedang standby',
+        'TV dan HP tidak di jaringan Wi-Fi yang sama',
+        'Sinyal Wi-Fi lemah',
+      ],
       'Nyalakan TV, pastikan satu Wi-Fi, lalu coba lagi.',
       true,
       error,
       now,
     );
   }
-  if (error is HandshakeException || error is TlsException || text.contains('handshake') || text.contains('certificate')) {
+  if (error is HandshakeException ||
+      error is TlsException ||
+      text.contains('handshake') ||
+      text.contains('certificate')) {
     return _build(
       errAuthFailed,
       ErrorCategory.authentication,
       'Autentikasi aman (TLS) dengan TV gagal.',
-      const ['Sertifikat pairing berubah atau TV di-reset', 'Sesi pairing lama sudah tidak valid'],
+      const [
+        'Sertifikat pairing berubah atau TV di-reset',
+        'Sesi pairing lama sudah tidak valid',
+      ],
       'Hapus perangkat dari daftar tersimpan lalu pasangkan ulang.',
       true,
       error,
@@ -123,12 +143,17 @@ AppError classifyError(Object error, {DateTime? now}) {
     );
   }
   if (error is SocketException) {
-    if (osText.contains('permission') || osText.contains('not permitted') || osText.contains('denied')) {
+    if (osText.contains('permission') ||
+        osText.contains('not permitted') ||
+        osText.contains('denied')) {
       return _build(
         errPermissionDenied,
         ErrorCategory.permission,
         'Android menolak akses jaringan.',
-        const ['Izin jaringan dicabut', 'Mode hemat data/pembatasan aplikasi aktif'],
+        const [
+          'Izin jaringan dicabut',
+          'Mode hemat data/pembatasan aplikasi aktif',
+        ],
         'Periksa izin dan pembatasan jaringan aplikasi di Pengaturan Android.',
         false,
         error,
@@ -143,7 +168,10 @@ AppError classifyError(Object error, {DateTime? now}) {
         errNetworkUnavailable,
         ErrorCategory.network,
         'Jaringan tidak tersedia.',
-        const ['Wi-Fi mati atau terputus', 'HP tidak terhubung ke jaringan lokal'],
+        const [
+          'Wi-Fi mati atau terputus',
+          'HP tidak terhubung ke jaringan lokal',
+        ],
         'Aktifkan Wi-Fi dan sambungkan ke jaringan yang sama dengan TV.',
         true,
         error,
@@ -154,14 +182,20 @@ AppError classifyError(Object error, {DateTime? now}) {
       errTvUnreachable,
       ErrorCategory.network,
       'TV tidak dapat dijangkau.',
-      const ['TV mati atau standby', 'Alamat IP TV berubah', 'Router memblokir komunikasi antar perangkat (AP isolation)'],
+      const [
+        'TV mati atau standby',
+        'Alamat IP TV berubah',
+        'Router memblokir komunikasi antar perangkat (AP isolation)',
+      ],
       'Nyalakan TV, jalankan scan ulang, atau periksa pengaturan router.',
       true,
       error,
       now,
     );
   }
-  if (text.contains('pair') || text.contains('secret') || text.contains('wrong code')) {
+  if (text.contains('pair') ||
+      text.contains('secret') ||
+      text.contains('wrong code')) {
     return _build(
       errPairingFailed,
       ErrorCategory.pairing,
@@ -185,12 +219,17 @@ AppError classifyError(Object error, {DateTime? now}) {
       now,
     );
   }
-  if (text.contains('unsupported') || text.contains('not supported') || text.contains('protocol')) {
+  if (text.contains('unsupported') ||
+      text.contains('not supported') ||
+      text.contains('protocol')) {
     return _build(
       errUnsupportedProtocol,
       ErrorCategory.protocol,
       'Perangkat atau fitur ini tidak didukung.',
-      const ['Firmware TV tidak mendukung Android TV Remote v2', 'Fitur tidak tersedia di perangkat ini'],
+      const [
+        'Firmware TV tidak mendukung Android TV Remote v2',
+        'Fitur tidak tersedia di perangkat ini',
+      ],
       'Gunakan TV Android/Google TV yang mendukung Remote v2.',
       false,
       error,
@@ -222,11 +261,15 @@ AppError classifyError(Object error, {DateTime? now}) {
 }
 
 AppError unexpectedDisconnectError({DateTime? now}) => AppError(
-      code: errUnexpectedDisconnect,
-      category: ErrorCategory.connection,
-      time: now ?? DateTime.now(),
-      message: 'Koneksi ke TV terputus tanpa perintah dari Anda.',
-      causes: const ['TV masuk standby atau dimatikan', 'Wi-Fi terputus', 'Sinyal Wi-Fi tidak stabil'],
-      solution: 'Nyalakan TV dan sambungkan kembali.',
-      retryable: true,
-    );
+  code: errUnexpectedDisconnect,
+  category: ErrorCategory.connection,
+  time: now ?? DateTime.now(),
+  message: 'Koneksi ke TV terputus tanpa perintah dari Anda.',
+  causes: const [
+    'TV masuk standby atau dimatikan',
+    'Wi-Fi terputus',
+    'Sinyal Wi-Fi tidak stabil',
+  ],
+  solution: 'Nyalakan TV dan sambungkan kembali.',
+  retryable: true,
+);

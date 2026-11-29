@@ -42,7 +42,8 @@ void main() {
     final m = ConnectionManager();
     m.recordError(classifyError(TimeoutExceptionStub.make()));
     expect(m.status, ConnectionStatus.timeout);
-    final p = ConnectionManager()..recordError(classifyError(Exception('unsupported device')));
+    final p = ConnectionManager()
+      ..recordError(classifyError(Exception('unsupported device')));
     expect(p.status, ConnectionStatus.unsupportedDevice);
   });
 

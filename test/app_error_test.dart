@@ -19,17 +19,29 @@ void main() {
   });
 
   test('SocketException network down -> E-NET-01', () {
-    final e = classifyError(const SocketException('x', osError: OSError('Network is unreachable', 101)));
+    final e = classifyError(
+      const SocketException(
+        'x',
+        osError: OSError('Network is unreachable', 101),
+      ),
+    );
     expect(e.code, errNetworkUnavailable);
   });
 
   test('SocketException refused -> E-NET-02', () {
-    final e = classifyError(const SocketException('x', osError: OSError('Connection refused', 111)));
+    final e = classifyError(
+      const SocketException('x', osError: OSError('Connection refused', 111)),
+    );
     expect(e.code, errTvUnreachable);
   });
 
   test('SocketException permission -> E-PERM-01 and not retryable', () {
-    final e = classifyError(const SocketException('x', osError: OSError('Operation not permitted', 1)));
+    final e = classifyError(
+      const SocketException(
+        'x',
+        osError: OSError('Operation not permitted', 1),
+      ),
+    );
     expect(e.code, errPermissionDenied);
     expect(e.retryable, isFalse);
   });

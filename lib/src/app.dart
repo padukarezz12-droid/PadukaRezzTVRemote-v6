@@ -64,7 +64,9 @@ class PadukaRezzApp extends StatelessWidget {
         dialogTheme: DialogThemeData(
           backgroundColor: panel,
           surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
         ),
         snackBarTheme: const SnackBarThemeData(
           behavior: SnackBarBehavior.floating,
@@ -74,7 +76,10 @@ class PadukaRezzApp extends StatelessWidget {
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: panelSoft,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 15,
+          ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
             borderSide: BorderSide.none,
@@ -93,7 +98,9 @@ class PadukaRezzApp extends StatelessWidget {
             backgroundColor: accent,
             foregroundColor: const Color(0xFF061516),
             textStyle: const TextStyle(fontWeight: FontWeight.w800),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(15),
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
           ),
         ),
@@ -101,7 +108,9 @@ class PadukaRezzApp extends StatelessWidget {
           style: OutlinedButton.styleFrom(
             foregroundColor: Colors.white,
             side: const BorderSide(color: Colors.white12),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(15),
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           ),
         ),
@@ -112,7 +121,6 @@ class PadukaRezzApp extends StatelessWidget {
     );
   }
 }
-
 
 class _StartupErrorScreen extends StatelessWidget {
   const _StartupErrorScreen({required this.message});
@@ -129,15 +137,23 @@ class _StartupErrorScreen extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.error_outline_rounded, color: Colors.orangeAccent, size: 48),
+                const Icon(
+                  Icons.error_outline_rounded,
+                  color: Colors.orangeAccent,
+                  size: 48,
+                ),
                 const SizedBox(height: 16),
-                const Text('Inisialisasi aplikasi gagal',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                const Text(
+                  'Inisialisasi aplikasi gagal',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+                ),
                 const SizedBox(height: 8),
-                Text(message,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white60, fontSize: 12),
+                ),
                 const SizedBox(height: 18),
                 const Text(
                   'Tutup lalu buka kembali aplikasi. Jika masalah berulang, perbarui aplikasi dan pastikan Android TV Remote Service aktif di TV.',

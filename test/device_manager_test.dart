@@ -17,7 +17,10 @@ void main() {
   test('favorites are persisted and can be removed', () async {
     await store.setFavorite('tv-bedroom', true);
     await store.setFavorite('tv-living-room', true);
-    expect(store.loadFavoriteIds(), containsAll(<String>['tv-bedroom', 'tv-living-room']));
+    expect(
+      store.loadFavoriteIds(),
+      containsAll(<String>['tv-bedroom', 'tv-living-room']),
+    );
 
     await store.setFavorite('tv-bedroom', false);
     expect(store.loadFavoriteIds(), <String>{'tv-living-room'});
@@ -57,12 +60,21 @@ void main() {
       );
     }
 
-    expect(store.loadHistory(), hasLength(DeviceManagerStore.maxHistoryEntries));
-    expect(store.loadHistory().first.deviceId, 'tv-${DeviceManagerStore.maxHistoryEntries + 4}');
+    expect(
+      store.loadHistory(),
+      hasLength(DeviceManagerStore.maxHistoryEntries),
+    );
+    expect(
+      store.loadHistory().first.deviceId,
+      'tv-${DeviceManagerStore.maxHistoryEntries + 4}',
+    );
   });
 
   test('malformed optional history is ignored safely', () async {
-    await preferences.setString('device_connection_history_v1', '{not valid json');
+    await preferences.setString(
+      'device_connection_history_v1',
+      '{not valid json',
+    );
     expect(store.loadHistory(), isEmpty);
   });
 

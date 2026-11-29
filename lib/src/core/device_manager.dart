@@ -20,12 +20,12 @@ class DeviceHistoryEntry {
   final int connectionCount;
 
   Map<String, Object?> toJson() => <String, Object?>{
-        'deviceId': deviceId,
-        'deviceName': deviceName,
-        'host': host,
-        'lastConnectedAt': lastConnectedAt.toIso8601String(),
-        'connectionCount': connectionCount,
-      };
+    'deviceId': deviceId,
+    'deviceName': deviceName,
+    'host': host,
+    'lastConnectedAt': lastConnectedAt.toIso8601String(),
+    'connectionCount': connectionCount,
+  };
 
   static DeviceHistoryEntry? fromJson(Object? value) {
     if (value is! Map) return null;
@@ -33,8 +33,11 @@ class DeviceHistoryEntry {
     final name = value['deviceName'];
     final timestamp = value['lastConnectedAt'];
     final count = value['connectionCount'];
-    if (id is! String || id.trim().isEmpty ||
-        name is! String || timestamp is! String || count is! int) {
+    if (id is! String ||
+        id.trim().isEmpty ||
+        name is! String ||
+        timestamp is! String ||
+        count is! int) {
       return null;
     }
 
@@ -63,7 +66,8 @@ class DeviceManagerStore {
   final SharedPreferences _preferences;
 
   Set<String> loadFavoriteIds() {
-    final stored = _preferences.getStringList(_favoritesKey) ?? const <String>[];
+    final stored =
+        _preferences.getStringList(_favoritesKey) ?? const <String>[];
     return stored.where((id) => id.trim().isNotEmpty).toSet();
   }
 
@@ -114,8 +118,12 @@ class DeviceManagerStore {
     final next = <DeviceHistoryEntry>[
       DeviceHistoryEntry(
         deviceId: id,
-        deviceName: deviceName.trim().isEmpty ? 'Android TV' : deviceName.trim(),
-        host: host == null || host.trim().isEmpty ? oldEntry?.host : host.trim(),
+        deviceName: deviceName.trim().isEmpty
+            ? 'Android TV'
+            : deviceName.trim(),
+        host: host == null || host.trim().isEmpty
+            ? oldEntry?.host
+            : host.trim(),
         lastConnectedAt: now,
         connectionCount: (oldEntry?.connectionCount ?? 0) + 1,
       ),
@@ -124,7 +132,9 @@ class DeviceManagerStore {
 
     await _preferences.setString(
       _historyKey,
-      jsonEncode(next.take(maxHistoryEntries).map((entry) => entry.toJson()).toList()),
+      jsonEncode(
+        next.take(maxHistoryEntries).map((entry) => entry.toJson()).toList(),
+      ),
     );
   }
 

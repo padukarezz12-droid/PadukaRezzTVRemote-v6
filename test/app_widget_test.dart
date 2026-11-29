@@ -3,8 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:paduka_rezz_tv_remote/src/app.dart';
 
 void main() {
-  testWidgets('startup error screen renders a safe recovery message',
-      (tester) async {
+  testWidgets('startup error screen renders a safe recovery message', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       const PadukaRezzApp(startupError: 'Koneksi storage gagal (E-INT-01)'),
     );
@@ -13,7 +14,8 @@ void main() {
     expect(find.text('Koneksi storage gagal (E-INT-01)'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
-        (widget) => widget is Text &&
+        (widget) =>
+            widget is Text &&
             (widget.data ?? '').startsWith('Tutup lalu buka kembali aplikasi.'),
       ),
       findsOneWidget,

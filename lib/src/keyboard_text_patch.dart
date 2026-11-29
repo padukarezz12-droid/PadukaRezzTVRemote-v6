@@ -5,10 +5,7 @@
 /// than a full text-field synchronization API. We therefore preserve the
 /// shared prefix, delete the old suffix, and append the new suffix.
 class KeyboardTextPatch {
-  const KeyboardTextPatch({
-    required this.backspaces,
-    required this.insertText,
-  });
+  const KeyboardTextPatch({required this.backspaces, required this.insertText});
 
   final int backspaces;
   final String insertText;

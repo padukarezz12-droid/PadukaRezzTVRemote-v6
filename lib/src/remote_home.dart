@@ -21,8 +21,7 @@ class RemoteHome extends StatefulWidget {
   State<RemoteHome> createState() => _RemoteHomeState();
 }
 
-class _RemoteHomeState extends State<RemoteHome>
-    with WidgetsBindingObserver {
+class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
   final AndroidTVRemote _remote = AndroidTVRemote.instance;
   final cm.ConnectionManager _manager = cm.ConnectionManager();
   DeviceManagerStore? _deviceStore;
@@ -30,8 +29,9 @@ class _RemoteHomeState extends State<RemoteHome>
   List<DeviceHistoryEntry> _deviceHistory = <DeviceHistoryEntry>[];
   final TextEditingController _textController = TextEditingController();
   final FocusNode _keyboardFocus = FocusNode();
-  static const MethodChannel _discoveryChannel =
-      MethodChannel('com.padukarezz.tvremote/discovery');
+  static const MethodChannel _discoveryChannel = MethodChannel(
+    'com.padukarezz.tvremote/discovery',
+  );
   StreamSubscription<ConnState>? _stateSubscription;
   Timer? _keyboardTimer;
   Future<void> _keyboardWriteQueue = Future<void>.value();
@@ -93,7 +93,7 @@ class _RemoteHomeState extends State<RemoteHome>
     // Close the TLS session when the app process is going away so the TV
     // does not keep a stale remote session open.
     if (state == AppLifecycleState.detached) {
-      unawaited(_remote.disconnect().catchError((Object _) {}));
+      _remote.disconnect();
     }
   }
 
@@ -133,7 +133,8 @@ class _RemoteHomeState extends State<RemoteHome>
       }
       setState(() {
         _savedDevices = devices;
-        _favoriteDeviceIds = _deviceStore?.loadFavoriteIds() ?? _favoriteDeviceIds;
+        _favoriteDeviceIds =
+            _deviceStore?.loadFavoriteIds() ?? _favoriteDeviceIds;
         _deviceHistory = _deviceStore?.loadHistory() ?? _deviceHistory;
         _activeDeviceId ??= lastId;
         if (_activeDeviceId != null) {
@@ -214,8 +215,10 @@ class _RemoteHomeState extends State<RemoteHome>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Pilih Android TV',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              const Text(
+                'Pilih Android TV',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+              ),
               const SizedBox(height: 6),
               Text(
                 devices.isEmpty
@@ -239,21 +242,25 @@ class _RemoteHomeState extends State<RemoteHome>
                   ),
                 )
               else
-                ...devices.map((device) => ListTile(
-                      contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                      leading: const CircleAvatar(
-                        backgroundColor: Color(0xFF1D3845),
-                        child: Icon(Icons.tv_rounded, color: accent),
-                      ),
-                      title: Text(device.name,
-                          style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text('${device.host}:${device.controlPort}'),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () {
-                        Navigator.pop(context);
-                        _connectDevice(device);
-                      },
-                    )),
+                ...devices.map(
+                  (device) => ListTile(
+                    contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                    leading: const CircleAvatar(
+                      backgroundColor: Color(0xFF1D3845),
+                      child: Icon(Icons.tv_rounded, color: accent),
+                    ),
+                    title: Text(
+                      device.name,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text('${device.host}:${device.controlPort}'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _connectDevice(device);
+                    },
+                  ),
+                ),
             ],
           ),
         ),
@@ -381,10 +388,7 @@ class _RemoteHomeState extends State<RemoteHome>
     if (!mounted) return;
     setState(() => _isConnecting = true);
     try {
-      await _remote.connect(
-        device,
-        onPairingCode: _requestPairingCode,
-      );
+      await _remote.connect(device, onPairingCode: _requestPairingCode);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('last_device_id', device.id);
       await _deviceStore?.recordConnection(
@@ -452,7 +456,7 @@ class _RemoteHomeState extends State<RemoteHome>
     _keyboardTimer?.cancel();
     try {
       await _keyboardWriteQueue.catchError((Object _) {});
-      await _remote.disconnect();
+      _remote.disconnect();
       _lastKeyboardText = '';
       _lastAction = 'Koneksi diputus';
       if (mounted) _showMessage('Remote terputus');
@@ -468,7 +472,7 @@ class _RemoteHomeState extends State<RemoteHome>
     }
     try {
       if (_hapticsEnabled) HapticFeedback.selectionClick();
-      await _remote.sendKey(key);
+      _remote.sendKey(key);
       if (mounted) setState(() => _lastAction = 'Perintah remote dikirim');
     } catch (e) {
       _reportError(e, 'Perintah gagal dikirim');
@@ -478,7 +482,7 @@ class _RemoteHomeState extends State<RemoteHome>
   Future<void> _sendLongPress(RemoteKeyCode key) async {
     if (!_connected) return;
     try {
-      await _remote.sendKeyPress(key);
+      _remote.sendKeyPress(key);
     } catch (_) {
       // Long-press is best-effort; the normal key action remains available.
     }
@@ -487,7 +491,7 @@ class _RemoteHomeState extends State<RemoteHome>
   Future<void> _releaseLongPress(RemoteKeyCode key) async {
     if (!_connected) return;
     try {
-      await _remote.sendKeyRelease(key);
+      _remote.sendKeyRelease(key);
     } catch (_) {
       // Ignore release errors after a dropped connection.
     }
@@ -496,14 +500,16 @@ class _RemoteHomeState extends State<RemoteHome>
   Future<void> _applyKeyboardText(String value) {
     // All text edits are serialized. Without this queue, rapid typing could
     // interleave Backspace and sendText packets and scramble the TV input.
-    final operation = _keyboardWriteQueue.catchError((Object _) {}).then((_) async {
+    final operation = _keyboardWriteQueue.catchError((Object _) {}).then((
+      _,
+    ) async {
       if (!_connected) return;
       final patch = KeyboardTextPatch.between(_lastKeyboardText, value);
       for (var i = 0; i < patch.backspaces; i++) {
-        await _remote.sendBackspace();
+        _remote.sendBackspace();
       }
       if (patch.insertText.isNotEmpty) {
-        await _remote.sendText(patch.insertText);
+        _remote.sendText(patch.insertText);
       }
       _lastKeyboardText = value;
     });
@@ -515,9 +521,11 @@ class _RemoteHomeState extends State<RemoteHome>
     if (!_connected || !_liveKeyboard) return;
     _keyboardTimer?.cancel();
     _keyboardTimer = Timer(const Duration(milliseconds: 110), () {
-      unawaited(_applyKeyboardText(value).catchError((error) {
-        _reportError(error, 'Input teks gagal');
-      }));
+      unawaited(
+        _applyKeyboardText(value).catchError((error) {
+          _reportError(error, 'Input teks gagal');
+        }),
+      );
     });
   }
 
@@ -577,7 +585,7 @@ class _RemoteHomeState extends State<RemoteHome>
     _keyboardTimer?.cancel();
     try {
       await _keyboardWriteQueue.catchError((Object _) {});
-      await _remote.sendBackspace();
+      _remote.sendBackspace();
       if (_lastKeyboardText.isNotEmpty) {
         final runes = _lastKeyboardText.runes.toList(growable: false);
         _lastKeyboardText = String.fromCharCodes(runes.take(runes.length - 1));
@@ -606,8 +614,9 @@ class _RemoteHomeState extends State<RemoteHome>
       return;
     }
     try {
-      await _remote.launchApp(appId);
-      if (mounted) setState(() => _lastAction = 'Perintah membuka aplikasi dikirim');
+      _remote.launchApp(appId);
+      if (mounted)
+        setState(() => _lastAction = 'Perintah membuka aplikasi dikirim');
       _showMessage('Perintah membuka aplikasi dikirim.');
     } catch (e) {
       _reportError(e, 'Tidak bisa membuka aplikasi');
@@ -625,7 +634,9 @@ class _RemoteHomeState extends State<RemoteHome>
           controller: controller,
           autofocus: true,
           maxLength: 32,
-          decoration: const InputDecoration(hintText: 'Contoh: Xiaomi TV Kamar'),
+          decoration: const InputDecoration(
+            hintText: 'Contoh: Xiaomi TV Kamar',
+          ),
         ),
         actions: [
           TextButton(
@@ -670,7 +681,9 @@ class _RemoteHomeState extends State<RemoteHome>
           _favoriteDeviceIds.remove(device.id);
         }
       });
-      _showMessage(isFavorite ? 'TV ditambahkan ke favorit.' : 'TV dihapus dari favorit.');
+      _showMessage(
+        isFavorite ? 'TV ditambahkan ke favorit.' : 'TV dihapus dari favorit.',
+      );
     } catch (error) {
       _reportError(error, 'Gagal memperbarui favorit');
     }
@@ -704,7 +717,7 @@ class _RemoteHomeState extends State<RemoteHome>
     try {
       if (_activeDeviceId == device.id && _connected) {
         _manager.markUserDisconnect();
-        await _remote.disconnect();
+        _remote.disconnect();
       }
       await _remote.removeSavedDevice(device.id);
       await _deviceStore?.removeDevice(device.id);
@@ -753,12 +766,14 @@ class _RemoteHomeState extends State<RemoteHome>
           children: [
             Icon(Icons.tv_rounded, color: accent, size: 23),
             SizedBox(width: 9),
-            Text('PADUKA REZZ',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.4,
-                )),
+            Text(
+              'PADUKA REZZ',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 1.4,
+              ),
+            ),
           ],
         ),
         actions: [
@@ -792,7 +807,8 @@ class _RemoteHomeState extends State<RemoteHome>
             if (_selectedTab != 0) ...[
               _ConnectionCard(
                 connected: _connected,
-                connecting: _isConnecting ||
+                connecting:
+                    _isConnecting ||
                     _connectionState == ConnState.connecting ||
                     _connectionState == ConnState.pairing,
                 title: _activeDeviceName,
@@ -851,15 +867,15 @@ class _RemoteHomeState extends State<RemoteHome>
     final statusColor = _connected
         ? accent
         : _connectionState == ConnState.error
-            ? const Color(0xFFFF6B79)
-            : const Color(0xFFFFB86B);
+        ? const Color(0xFFFF6B79)
+        : const Color(0xFFFFB86B);
     final statusLabel = _connected
         ? 'TERHUBUNG'
         : _isConnecting
-            ? 'MENGHUBUNGKAN'
-            : _connectionState == ConnState.error
-                ? 'KONEKSI GAGAL'
-                : 'BELUM TERHUBUNG';
+        ? 'MENGHUBUNGKAN'
+        : _connectionState == ConnState.error
+        ? 'KONEKSI GAGAL'
+        : 'BELUM TERHUBUNG';
     final lastDevice = _lastSavedDevice;
 
     return RefreshIndicator(
@@ -877,7 +893,11 @@ class _RemoteHomeState extends State<RemoteHome>
               gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFF183B49), Color(0xFF152338), Color(0xFF111827)],
+                colors: [
+                  Color(0xFF183B49),
+                  Color(0xFF152338),
+                  Color(0xFF111827),
+                ],
               ),
               border: Border.all(color: accent.withValues(alpha: 0.22)),
               boxShadow: [
@@ -895,20 +915,27 @@ class _RemoteHomeState extends State<RemoteHome>
                   children: [
                     const Icon(Icons.waves_rounded, color: accent, size: 18),
                     const SizedBox(width: 8),
-                    const Text('SMART TV CONTROL CENTER',
-                        style: TextStyle(
-                          color: Color(0xFFB6D9D7),
-                          fontWeight: FontWeight.w900,
-                          fontSize: 10,
-                          letterSpacing: 1.35,
-                        )),
+                    const Text(
+                      'SMART TV CONTROL CENTER',
+                      style: TextStyle(
+                        color: Color(0xFFB6D9D7),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 10,
+                        letterSpacing: 1.35,
+                      ),
+                    ),
                     const Spacer(),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: statusColor.withValues(alpha: 0.13),
                         borderRadius: BorderRadius.circular(30),
-                        border: Border.all(color: statusColor.withValues(alpha: 0.35)),
+                        border: Border.all(
+                          color: statusColor.withValues(alpha: 0.35),
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -916,37 +943,54 @@ class _RemoteHomeState extends State<RemoteHome>
                           Container(
                             width: 7,
                             height: 7,
-                            decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
+                            decoration: BoxDecoration(
+                              color: statusColor,
+                              shape: BoxShape.circle,
+                            ),
                           ),
                           const SizedBox(width: 6),
-                          Text(statusLabel,
-                              style: TextStyle(
-                                color: statusColor,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 0.5,
-                              )),
+                          Text(
+                            statusLabel,
+                            style: TextStyle(
+                              color: statusColor,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
                         ],
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 22),
-                const Text('Remote TV,',
-                    style: TextStyle(fontSize: 29, fontWeight: FontWeight.w900, height: 1.05)),
-                const Text('lebih praktis.',
-                    style: TextStyle(
-                      color: accent,
-                      fontSize: 29,
-                      fontWeight: FontWeight.w900,
-                      height: 1.05,
-                    )),
+                const Text(
+                  'Remote TV,',
+                  style: TextStyle(
+                    fontSize: 29,
+                    fontWeight: FontWeight.w900,
+                    height: 1.05,
+                  ),
+                ),
+                const Text(
+                  'lebih praktis.',
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 29,
+                    fontWeight: FontWeight.w900,
+                    height: 1.05,
+                  ),
+                ),
                 const SizedBox(height: 10),
                 Text(
                   _connected
                       ? 'Perangkat ${_activeDeviceName.isEmpty ? 'TV kamu' : _activeDeviceName} siap dikontrol.'
                       : 'Hubungkan HP dan TV pada jaringan Wi-Fi yang sama untuk mulai mengontrol.',
-                  style: const TextStyle(color: Colors.white70, height: 1.45, fontSize: 12),
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    height: 1.45,
+                    fontSize: 12,
+                  ),
                 ),
                 const SizedBox(height: 20),
                 Row(
@@ -956,23 +1000,23 @@ class _RemoteHomeState extends State<RemoteHome>
                         onPressed: _connected
                             ? () => _selectTab(1)
                             : (_isDiscovering || _isConnecting
-                                ? null
-                                : lastDevice != null
-                                    ? () => _connectSaved(lastDevice)
-                                    : _discoverDevices),
+                                  ? null
+                                  : lastDevice != null
+                                  ? () => _connectSaved(lastDevice)
+                                  : _discoverDevices),
                         icon: Icon(
                           _connected
                               ? Icons.gamepad_rounded
                               : lastDevice != null
-                                  ? Icons.refresh_rounded
-                                  : Icons.wifi_find_rounded,
+                              ? Icons.refresh_rounded
+                              : Icons.wifi_find_rounded,
                         ),
                         label: Text(
                           _connected
                               ? 'Buka Remote'
                               : lastDevice != null
-                                  ? 'Sambungkan lagi'
-                                  : 'Cari TV',
+                              ? 'Sambungkan lagi'
+                              : 'Cari TV',
                         ),
                         style: FilledButton.styleFrom(
                           backgroundColor: accent,
@@ -1034,7 +1078,10 @@ class _RemoteHomeState extends State<RemoteHome>
           Row(
             children: [
               Expanded(child: _sectionTitle('AKSES CEPAT')),
-              Text('5 pintasan', style: TextStyle(color: Colors.white38, fontSize: 10)),
+              Text(
+                '5 pintasan',
+                style: TextStyle(color: Colors.white38, fontSize: 10),
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -1093,7 +1140,8 @@ class _RemoteHomeState extends State<RemoteHome>
             _EmptyPanel(
               icon: Icons.tv_rounded,
               title: 'Belum ada TV tersimpan',
-              subtitle: 'Cari TV di jaringan lokal, lalu masukkan kode pairing yang muncul pada layar TV.',
+              subtitle:
+                  'Cari TV di jaringan lokal, lalu masukkan kode pairing yang muncul pada layar TV.',
               action: TextButton.icon(
                 onPressed: _discoverDevices,
                 icon: const Icon(Icons.wifi_find_rounded),
@@ -1102,7 +1150,9 @@ class _RemoteHomeState extends State<RemoteHome>
             )
           else
             ..._savedDevices.take(3).map((device) {
-              final displayName = device.renamed.isNotEmpty ? device.renamed : device.name;
+              final displayName = device.renamed.isNotEmpty
+                  ? device.renamed
+                  : device.name;
               return Container(
                 margin: const EdgeInsets.only(bottom: 8),
                 decoration: BoxDecoration(
@@ -1115,13 +1165,20 @@ class _RemoteHomeState extends State<RemoteHome>
                     backgroundColor: Color(0xFF1D3845),
                     child: Icon(Icons.tv_rounded, color: accent),
                   ),
-                  title: Text(displayName, style: const TextStyle(fontWeight: FontWeight.w800)),
-                  subtitle: Text('${device.host ?? 'IP belum diketahui'} • ${device.isPaired ? 'Pairing tersimpan' : 'Belum dipasangkan'}'),
+                  title: Text(
+                    displayName,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  subtitle: Text(
+                    '${device.host ?? 'IP belum diketahui'} • ${device.isPaired ? 'Pairing tersimpan' : 'Belum dipasangkan'}',
+                  ),
                   trailing: Icon(
                     _connected && _activeDeviceId == device.id
                         ? Icons.check_circle_rounded
                         : Icons.chevron_right_rounded,
-                    color: _connected && _activeDeviceId == device.id ? accent : Colors.white54,
+                    color: _connected && _activeDeviceId == device.id
+                        ? accent
+                        : Colors.white54,
                   ),
                   onTap: () => _connectSaved(device),
                 ),
@@ -1144,14 +1201,28 @@ class _RemoteHomeState extends State<RemoteHome>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Tips koneksi', style: TextStyle(fontWeight: FontWeight.w800)),
+                      const Text(
+                        'Tips koneksi',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
                       const SizedBox(height: 4),
                       const Text(
                         'Gunakan Wi-Fi atau hotspot yang sama di HP dan TV. Jika TV tidak ditemukan, pastikan perangkat tidak memakai jaringan tamu atau isolasi perangkat.',
-                        style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.45),
+                        style: TextStyle(
+                          color: Colors.white60,
+                          fontSize: 11,
+                          height: 1.45,
+                        ),
                       ),
                       const SizedBox(height: 7),
-                      Text(_lastAction, style: const TextStyle(color: accent, fontSize: 10, fontWeight: FontWeight.w700)),
+                      Text(
+                        _lastAction,
+                        style: const TextStyle(
+                          color: accent,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1160,8 +1231,14 @@ class _RemoteHomeState extends State<RemoteHome>
           ),
           const SizedBox(height: 14),
           Center(
-            child: Text('PADUKA REZZ TV REMOTE  •  v$appVersion',
-                style: const TextStyle(color: Colors.white30, fontSize: 9, letterSpacing: 1)),
+            child: Text(
+              'PADUKA REZZ TV REMOTE  •  v$appVersion',
+              style: const TextStyle(
+                color: Colors.white30,
+                fontSize: 9,
+                letterSpacing: 1,
+              ),
+            ),
           ),
         ],
       ),
@@ -1321,8 +1398,10 @@ class _RemoteHomeState extends State<RemoteHome>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Keyboard TV',
-              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
+          const Text(
+            'Keyboard TV',
+            style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900),
+          ),
           const SizedBox(height: 5),
           const Text(
             'Ketik dari HP dan kirim teks ke kolom input yang sedang aktif di TV.',
@@ -1343,8 +1422,10 @@ class _RemoteHomeState extends State<RemoteHome>
                     const Icon(Icons.keyboard_rounded, color: accent),
                     const SizedBox(width: 8),
                     const Expanded(
-                      child: Text('Input teks',
-                          style: TextStyle(fontWeight: FontWeight.w800)),
+                      child: Text(
+                        'Input teks',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
                     ),
                     Switch.adaptive(
                       value: _liveKeyboard,
@@ -1413,7 +1494,11 @@ class _RemoteHomeState extends State<RemoteHome>
                 const SizedBox(height: 8),
                 const Text(
                   'Tips: buka kolom pencarian di TV terlebih dahulu. Mode Live mengirim perubahan teks saat kamu mengetik.',
-                  style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
+                  style: TextStyle(
+                    color: Colors.white54,
+                    fontSize: 11,
+                    height: 1.4,
+                  ),
                 ),
               ],
             ),
@@ -1463,26 +1548,56 @@ class _RemoteHomeState extends State<RemoteHome>
 
   RemoteKeyCode _numberKey(int number) {
     switch (number) {
-      case 0: return RemoteKeyCode.key0;
-      case 1: return RemoteKeyCode.key1;
-      case 2: return RemoteKeyCode.key2;
-      case 3: return RemoteKeyCode.key3;
-      case 4: return RemoteKeyCode.key4;
-      case 5: return RemoteKeyCode.key5;
-      case 6: return RemoteKeyCode.key6;
-      case 7: return RemoteKeyCode.key7;
-      case 8: return RemoteKeyCode.key8;
-      default: return RemoteKeyCode.key9;
+      case 0:
+        return RemoteKeyCode.key0;
+      case 1:
+        return RemoteKeyCode.key1;
+      case 2:
+        return RemoteKeyCode.key2;
+      case 3:
+        return RemoteKeyCode.key3;
+      case 4:
+        return RemoteKeyCode.key4;
+      case 5:
+        return RemoteKeyCode.key5;
+      case 6:
+        return RemoteKeyCode.key6;
+      case 7:
+        return RemoteKeyCode.key7;
+      case 8:
+        return RemoteKeyCode.key8;
+      default:
+        return RemoteKeyCode.key9;
     }
   }
 
   Widget _buildAppsTab() {
     final apps = <_TvAppShortcut>[
-      _TvAppShortcut('YouTube', 'com.google.android.youtube.tv', Icons.smart_display_rounded),
-      _TvAppShortcut('Netflix', 'com.netflix.ninja', Icons.movie_filter_rounded),
-      _TvAppShortcut('Prime Video', 'com.amazon.amazonvideo.livingroom', Icons.play_circle_fill_rounded),
-      _TvAppShortcut('Disney+', 'com.disney.disneyplus', Icons.auto_awesome_rounded),
-      _TvAppShortcut('Spotify', 'com.spotify.tv.android', Icons.music_note_rounded),
+      _TvAppShortcut(
+        'YouTube',
+        'com.google.android.youtube.tv',
+        Icons.smart_display_rounded,
+      ),
+      _TvAppShortcut(
+        'Netflix',
+        'com.netflix.ninja',
+        Icons.movie_filter_rounded,
+      ),
+      _TvAppShortcut(
+        'Prime Video',
+        'com.amazon.amazonvideo.livingroom',
+        Icons.play_circle_fill_rounded,
+      ),
+      _TvAppShortcut(
+        'Disney+',
+        'com.disney.disneyplus',
+        Icons.auto_awesome_rounded,
+      ),
+      _TvAppShortcut(
+        'Spotify',
+        'com.spotify.tv.android',
+        Icons.music_note_rounded,
+      ),
       _TvAppShortcut('Play Store', 'com.android.vending', Icons.shop_rounded),
     ];
     return SingleChildScrollView(
@@ -1490,11 +1605,15 @@ class _RemoteHomeState extends State<RemoteHome>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Aplikasi TV',
-              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
+          const Text(
+            'Aplikasi TV',
+            style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900),
+          ),
           const SizedBox(height: 5),
-          const Text('Pintasan membuka aplikasi populer di TV.',
-              style: TextStyle(color: Colors.white60)),
+          const Text(
+            'Pintasan membuka aplikasi populer di TV.',
+            style: TextStyle(color: Colors.white60),
+          ),
           const SizedBox(height: 18),
           GridView.builder(
             shrinkWrap: true,
@@ -1522,8 +1641,10 @@ class _RemoteHomeState extends State<RemoteHome>
                     children: [
                       Icon(app.icon, size: 32, color: accent),
                       const SizedBox(height: 9),
-                      Text(app.name,
-                          style: const TextStyle(fontWeight: FontWeight.w800)),
+                      Text(
+                        app.name,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
                     ],
                   ),
                 ),
@@ -1537,21 +1658,34 @@ class _RemoteHomeState extends State<RemoteHome>
             spacing: 9,
             runSpacing: 9,
             children: [
-              _SystemChip('Info', Icons.info_outline_rounded,
-                  () => _send(RemoteKeyCode.info)),
-              _SystemChip('Guide', Icons.menu_book_rounded,
-                  () => _send(RemoteKeyCode.guide)),
-              _SystemChip('Settings', Icons.settings_rounded,
-                  () => _send(RemoteKeyCode.settings)),
-              _SystemChip('Input', Icons.input_rounded,
-                  () => _send(RemoteKeyCode.tvInput)),
+              _SystemChip(
+                'Info',
+                Icons.info_outline_rounded,
+                () => _send(RemoteKeyCode.info),
+              ),
+              _SystemChip(
+                'Guide',
+                Icons.menu_book_rounded,
+                () => _send(RemoteKeyCode.guide),
+              ),
+              _SystemChip(
+                'Settings',
+                Icons.settings_rounded,
+                () => _send(RemoteKeyCode.settings),
+              ),
+              _SystemChip(
+                'Input',
+                Icons.input_rounded,
+                () => _send(RemoteKeyCode.tvInput),
+              ),
             ],
           ),
           const SizedBox(height: 18),
           _EmptyPanel(
             icon: Icons.tips_and_updates_outlined,
             title: 'Catatan kompatibilitas',
-            subtitle: 'Pintasan aplikasi hanya akan bekerja jika aplikasi tersebut terpasang dan mendukung pembukaan lewat Android TV Remote.',
+            subtitle:
+                'Pintasan aplikasi hanya akan bekerja jika aplikasi tersebut terpasang dan mendukung pembukaan lewat Android TV Remote.',
           ),
         ],
       ),
@@ -1572,122 +1706,161 @@ class _RemoteHomeState extends State<RemoteHome>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                const Text('Sistem & pengaturan',
-                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 5),
-                const Text('Atur perilaku aplikasi Paduka Rezz TV Remote.',
-                    style: TextStyle(color: Colors.white60, fontSize: 12)),
-                const SizedBox(height: 14),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  value: _autoReconnect,
-                  activeColor: accent,
-                  title: const Text('Sambung otomatis'),
-                  subtitle: const Text('Coba sambungkan ke TV terakhir saat aplikasi dibuka.'),
-                  onChanged: (value) async {
-                    setState(() => _autoReconnect = value);
-                    updateSheet(() {});
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.setBool('auto_reconnect', value);
-                  },
-                ),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  value: _hapticsEnabled,
-                  activeColor: accent,
-                  title: const Text('Getaran tombol'),
-                  subtitle: const Text('Getaran ringan saat mengirim perintah remote.'),
-                  onChanged: (value) async {
-                    setState(() => _hapticsEnabled = value);
-                    updateSheet(() {});
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.setBool('haptics_enabled', value);
-                  },
-                ),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  value: _liveKeyboard,
-                  activeColor: accent,
-                  title: const Text('Keyboard Live'),
-                  subtitle: const Text('Kirim perubahan teks ke TV saat mengetik.'),
-                  onChanged: (value) async {
-                    _keyboardTimer?.cancel();
-                    setState(() => _liveKeyboard = value);
-                    updateSheet(() {});
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.setBool('live_keyboard', value);
-                    if (value && _textController.text.isNotEmpty) {
-                      await _applyKeyboardText(_textController.text);
-                    }
-                  },
-                ),
-                const Divider(height: 22, color: Colors.white12),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.monitor_heart_outlined, color: accent),
-                  title: const Text('Diagnostik koneksi'),
-                  subtitle: const Text('Lihat protokol, perangkat, dan status sesi.'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _showDiagnostics();
-                  },
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.dashboard_customize_rounded, color: accent),
-                  title: const Text('Quick Settings Tile'),
-                  subtitle: const Text('Tambahkan pintasan remote ke panel notifikasi Android.'),
-                  trailing: const Icon(Icons.add_circle_outline_rounded),
-                  onTap: () async {
-                    try {
-                      final result = await _discoveryChannel.invokeMethod<Object?>(
-                        'requestAddQuickSettingsTile',
-                      );
-                      if (!context.mounted) return;
-                      Navigator.pop(sheetContext);
-                      if (result == 'unsupported') {
-                        _showMessage('Quick Settings Tile memerlukan Android 7.0 atau lebih baru.');
-                      } else if (result == 'manual') {
-                        _showMessage('Buka panel notifikasi → Edit → cari Paduka Rezz TV Remote → Tambahkan.');
-                      } else if (result is int && (result == 1 || result == 2)) {
-                        _showMessage(result == 2
-                            ? 'Tile Quick Settings berhasil ditambahkan.'
-                            : 'Tile Quick Settings sudah tersedia.');
-                      } else {
-                        _showMessage('Permintaan tile tidak disetujui atau tidak tersedia. Tambahkan lewat Edit Quick Settings.');
-                      }
-                    } on PlatformException catch (error) {
-                      _reportError(error, 'Quick Settings Tile gagal');
-                    } on MissingPluginException {
-                      _showMessage('Fitur tile tidak tersedia pada build ini. Gunakan menu Edit Quick Settings.');
-                    }
-                  },
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.privacy_tip_outlined, color: accent),
-                  title: const Text('Izin & privasi'),
-                  subtitle: const Text(
-                    'Akses internet, status jaringan, Wi-Fi, dan multicast dipakai untuk menemukan serta mengontrol TV di jaringan lokal. Aplikasi tidak meminta akses lokasi, kamera, mikrofon, atau Bluetooth.',
+                  const Text(
+                    'Sistem & pengaturan',
+                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
                   ),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.info_outline_rounded, color: accent),
-                  title: const Text('Tentang aplikasi'),
-                  subtitle: Text('$appName · versi $appVersion'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    showAboutDialog(
-                      context: context,
-                      applicationName: appName,
-                      applicationVersion: appVersionLabel,
-                      applicationLegalese: 'Dibuat untuk kontrol Android TV melalui jaringan lokal.',
-                    );
-                  },
-                ),
-                const SizedBox(height: 6),
+                  const SizedBox(height: 5),
+                  const Text(
+                    'Atur perilaku aplikasi Paduka Rezz TV Remote.',
+                    style: TextStyle(color: Colors.white60, fontSize: 12),
+                  ),
+                  const SizedBox(height: 14),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    value: _autoReconnect,
+                    activeColor: accent,
+                    title: const Text('Sambung otomatis'),
+                    subtitle: const Text(
+                      'Coba sambungkan ke TV terakhir saat aplikasi dibuka.',
+                    ),
+                    onChanged: (value) async {
+                      setState(() => _autoReconnect = value);
+                      updateSheet(() {});
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.setBool('auto_reconnect', value);
+                    },
+                  ),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    value: _hapticsEnabled,
+                    activeColor: accent,
+                    title: const Text('Getaran tombol'),
+                    subtitle: const Text(
+                      'Getaran ringan saat mengirim perintah remote.',
+                    ),
+                    onChanged: (value) async {
+                      setState(() => _hapticsEnabled = value);
+                      updateSheet(() {});
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.setBool('haptics_enabled', value);
+                    },
+                  ),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    value: _liveKeyboard,
+                    activeColor: accent,
+                    title: const Text('Keyboard Live'),
+                    subtitle: const Text(
+                      'Kirim perubahan teks ke TV saat mengetik.',
+                    ),
+                    onChanged: (value) async {
+                      _keyboardTimer?.cancel();
+                      setState(() => _liveKeyboard = value);
+                      updateSheet(() {});
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.setBool('live_keyboard', value);
+                      if (value && _textController.text.isNotEmpty) {
+                        await _applyKeyboardText(_textController.text);
+                      }
+                    },
+                  ),
+                  const Divider(height: 22, color: Colors.white12),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.monitor_heart_outlined,
+                      color: accent,
+                    ),
+                    title: const Text('Diagnostik koneksi'),
+                    subtitle: const Text(
+                      'Lihat protokol, perangkat, dan status sesi.',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _showDiagnostics();
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.dashboard_customize_rounded,
+                      color: accent,
+                    ),
+                    title: const Text('Quick Settings Tile'),
+                    subtitle: const Text(
+                      'Tambahkan pintasan remote ke panel notifikasi Android.',
+                    ),
+                    trailing: const Icon(Icons.add_circle_outline_rounded),
+                    onTap: () async {
+                      try {
+                        final result = await _discoveryChannel
+                            .invokeMethod<Object?>(
+                              'requestAddQuickSettingsTile',
+                            );
+                        if (!context.mounted) return;
+                        Navigator.pop(sheetContext);
+                        if (result == 'unsupported') {
+                          _showMessage(
+                            'Quick Settings Tile memerlukan Android 7.0 atau lebih baru.',
+                          );
+                        } else if (result == 'manual') {
+                          _showMessage(
+                            'Buka panel notifikasi → Edit → cari Paduka Rezz TV Remote → Tambahkan.',
+                          );
+                        } else if (result is int &&
+                            (result == 1 || result == 2)) {
+                          _showMessage(
+                            result == 2
+                                ? 'Tile Quick Settings berhasil ditambahkan.'
+                                : 'Tile Quick Settings sudah tersedia.',
+                          );
+                        } else {
+                          _showMessage(
+                            'Permintaan tile tidak disetujui atau tidak tersedia. Tambahkan lewat Edit Quick Settings.',
+                          );
+                        }
+                      } on PlatformException catch (error) {
+                        _reportError(error, 'Quick Settings Tile gagal');
+                      } on MissingPluginException {
+                        _showMessage(
+                          'Fitur tile tidak tersedia pada build ini. Gunakan menu Edit Quick Settings.',
+                        );
+                      }
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.privacy_tip_outlined,
+                      color: accent,
+                    ),
+                    title: const Text('Izin & privasi'),
+                    subtitle: const Text(
+                      'Akses internet, status jaringan, Wi-Fi, dan multicast dipakai untuk menemukan serta mengontrol TV di jaringan lokal. Aplikasi tidak meminta akses lokasi, kamera, mikrofon, atau Bluetooth.',
+                    ),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.info_outline_rounded,
+                      color: accent,
+                    ),
+                    title: const Text('Tentang aplikasi'),
+                    subtitle: Text('$appName · versi $appVersion'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      showAboutDialog(
+                        context: context,
+                        applicationName: appName,
+                        applicationVersion: appVersionLabel,
+                        applicationLegalese:
+                            'Dibuat untuk kontrol Android TV melalui jaringan lokal.',
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 6),
                 ],
               ),
             ),
@@ -1714,24 +1887,26 @@ class _RemoteHomeState extends State<RemoteHome>
       MaterialPageRoute<void>(
         builder: (_) => DiagnosticsPage(
           manager: _manager,
-          onRetry: retryTarget == null ? null : () => _connectSaved(retryTarget),
+          onRetry: retryTarget == null
+              ? null
+              : () => _connectSaved(retryTarget),
         ),
       ),
     );
   }
 
   Widget _sectionTitle(String title) => Align(
-        alignment: Alignment.centerLeft,
-        child: Text(
-          title,
-          style: const TextStyle(
-            color: Colors.white54,
-            fontSize: 11,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 1.5,
-          ),
-        ),
-      );
+    alignment: Alignment.centerLeft,
+    child: Text(
+      title,
+      style: const TextStyle(
+        color: Colors.white54,
+        fontSize: 11,
+        fontWeight: FontWeight.w900,
+        letterSpacing: 1.5,
+      ),
+    ),
+  );
 
   Future<void> _showSavedDevices() async {
     await _loadSavedDevices();
@@ -1754,167 +1929,203 @@ class _RemoteHomeState extends State<RemoteHome>
       isScrollControlled: true,
       builder: (sheetContext) => StatefulBuilder(
         builder: (sheetContext, updateSheet) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
-          child: SizedBox(
-            height: MediaQuery.of(sheetContext).size.height * 0.78,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Perangkat tersimpan',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 6),
-                const Text(
-                  'Favorit ditampilkan lebih dahulu. Satu TV dapat aktif pada satu waktu.',
-                  style: TextStyle(color: Colors.white60),
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: ListView(
-                    children: [
-                      if (sortedDevices.isEmpty)
-                        _EmptyPanel(
-                          icon: Icons.devices_other_rounded,
-                          title: 'Belum ada perangkat',
-                          subtitle: 'Cari TV dan selesaikan pairing untuk menyimpannya.',
-                          action: TextButton.icon(
-                            onPressed: () {
-                              Navigator.pop(sheetContext);
-                              _discoverDevices();
-                            },
-                            icon: const Icon(Icons.search_rounded),
-                            label: const Text('Cari TV'),
-                          ),
-                        )
-                      else ...[
-                        for (final device in sortedDevices)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: panelSoft,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: ListTile(
-                                leading: const CircleAvatar(
-                                  backgroundColor: Color(0xFF1D3845),
-                                  child: Icon(Icons.tv_rounded, color: accent),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+            child: SizedBox(
+              height: MediaQuery.of(sheetContext).size.height * 0.78,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Perangkat tersimpan',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Favorit ditampilkan lebih dahulu. Satu TV dapat aktif pada satu waktu.',
+                    style: TextStyle(color: Colors.white60),
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: ListView(
+                      children: [
+                        if (sortedDevices.isEmpty)
+                          _EmptyPanel(
+                            icon: Icons.devices_other_rounded,
+                            title: 'Belum ada perangkat',
+                            subtitle:
+                                'Cari TV dan selesaikan pairing untuk menyimpannya.',
+                            action: TextButton.icon(
+                              onPressed: () {
+                                Navigator.pop(sheetContext);
+                                _discoverDevices();
+                              },
+                              icon: const Icon(Icons.search_rounded),
+                              label: const Text('Cari TV'),
+                            ),
+                          )
+                        else ...[
+                          for (final device in sortedDevices)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: panelSoft,
+                                  borderRadius: BorderRadius.circular(16),
                                 ),
-                                title: Text(
-                                  device.renamed.isNotEmpty ? device.renamed : device.name,
-                                  style: const TextStyle(fontWeight: FontWeight.w800),
-                                ),
-                                subtitle: Text(
-                                  '${device.host ?? 'IP belum diketahui'} • ${device.isPaired ? 'Paired' : 'Belum paired'}',
-                                ),
-                                onTap: () {
-                                  Navigator.pop(sheetContext);
-                                  _connectSaved(device);
-                                },
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      tooltip: _favoriteDeviceIds.contains(device.id)
-                                          ? 'Hapus dari favorit'
-                                          : 'Jadikan favorit',
-                                      onPressed: () async {
-                                        await _toggleFavorite(device);
-                                        if (sheetContext.mounted) updateSheet(() {});
-                                      },
-                                      icon: Icon(
-                                        _favoriteDeviceIds.contains(device.id)
-                                            ? Icons.star_rounded
-                                            : Icons.star_border_rounded,
-                                        color: _favoriteDeviceIds.contains(device.id)
-                                            ? const Color(0xFFFFC857)
-                                            : Colors.white54,
+                                child: ListTile(
+                                  leading: const CircleAvatar(
+                                    backgroundColor: Color(0xFF1D3845),
+                                    child: Icon(
+                                      Icons.tv_rounded,
+                                      color: accent,
+                                    ),
+                                  ),
+                                  title: Text(
+                                    device.renamed.isNotEmpty
+                                        ? device.renamed
+                                        : device.name,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    '${device.host ?? 'IP belum diketahui'} • ${device.isPaired ? 'Paired' : 'Belum paired'}',
+                                  ),
+                                  onTap: () {
+                                    Navigator.pop(sheetContext);
+                                    _connectSaved(device);
+                                  },
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip:
+                                            _favoriteDeviceIds.contains(
+                                              device.id,
+                                            )
+                                            ? 'Hapus dari favorit'
+                                            : 'Jadikan favorit',
+                                        onPressed: () async {
+                                          await _toggleFavorite(device);
+                                          if (sheetContext.mounted)
+                                            updateSheet(() {});
+                                        },
+                                        icon: Icon(
+                                          _favoriteDeviceIds.contains(device.id)
+                                              ? Icons.star_rounded
+                                              : Icons.star_border_rounded,
+                                          color:
+                                              _favoriteDeviceIds.contains(
+                                                device.id,
+                                              )
+                                              ? const Color(0xFFFFC857)
+                                              : Colors.white54,
+                                        ),
                                       ),
-                                    ),
-                                    PopupMenuButton<String>(
-                                      onSelected: (value) {
-                                        if (value == 'rename') _renameDevice(device);
-                                        if (value == 'remove') _removeDevice(device);
-                                      },
-                                      itemBuilder: (context) => const [
-                                        PopupMenuItem(
-                                          value: 'rename',
-                                          child: Text('Ubah nama'),
-                                        ),
-                                        PopupMenuItem(
-                                          value: 'remove',
-                                          child: Text('Hapus pairing'),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                      PopupMenuButton<String>(
+                                        onSelected: (value) {
+                                          if (value == 'rename')
+                                            _renameDevice(device);
+                                          if (value == 'remove')
+                                            _removeDevice(device);
+                                        },
+                                        itemBuilder: (context) => const [
+                                          PopupMenuItem(
+                                            value: 'rename',
+                                            child: Text('Ubah nama'),
+                                          ),
+                                          PopupMenuItem(
+                                            value: 'remove',
+                                            child: Text('Hapus pairing'),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
-                      if (recentHistory.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        const Text('RIWAYAT KONEKSI',
+                        ],
+                        if (recentHistory.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          const Text(
+                            'RIWAYAT KONEKSI',
                             style: TextStyle(
                               color: Colors.white54,
                               fontSize: 11,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 1.4,
-                            )),
-                        const SizedBox(height: 8),
-                        for (final entry in recentHistory)
-                          ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.history_rounded, color: Colors.white54),
-                            title: Text(entry.deviceName,
-                                style: const TextStyle(fontWeight: FontWeight.w700)),
-                            subtitle: Text(
-                              '${_formatHistoryTime(entry.lastConnectedAt)} • ${entry.connectionCount} koneksi',
                             ),
-                            trailing: entry.host == null
-                                ? null
-                                : Text(entry.host!, style: const TextStyle(color: Colors.white38, fontSize: 10)),
                           ),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(
-                            onPressed: () async {
-                              await _deviceStore?.clearHistory();
-                              if (!mounted) return;
-                              setState(() => _deviceHistory = <DeviceHistoryEntry>[]);
-                              if (sheetContext.mounted) Navigator.pop(sheetContext);
-                              _showMessage('Riwayat koneksi dihapus.');
-                            },
-                            child: const Text('Hapus riwayat'),
+                          const SizedBox(height: 8),
+                          for (final entry in recentHistory)
+                            ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(
+                                Icons.history_rounded,
+                                color: Colors.white54,
+                              ),
+                              title: Text(
+                                entry.deviceName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              subtitle: Text(
+                                '${_formatHistoryTime(entry.lastConnectedAt)} • ${entry.connectionCount} koneksi',
+                              ),
+                              trailing: entry.host == null
+                                  ? null
+                                  : Text(
+                                      entry.host!,
+                                      style: const TextStyle(
+                                        color: Colors.white38,
+                                        fontSize: 10,
+                                      ),
+                                    ),
+                            ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: () async {
+                                await _deviceStore?.clearHistory();
+                                if (!mounted) return;
+                                setState(
+                                  () => _deviceHistory = <DeviceHistoryEntry>[],
+                                );
+                                if (sheetContext.mounted)
+                                  Navigator.pop(sheetContext);
+                                _showMessage('Riwayat koneksi dihapus.');
+                              },
+                              child: const Text('Hapus riwayat'),
+                            ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(sheetContext);
-                      _discoverDevices();
-                    },
-                    icon: const Icon(Icons.wifi_find_rounded),
-                    label: const Text('Cari perangkat baru'),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        _discoverDevices();
+                      },
+                      icon: const Icon(Icons.wifi_find_rounded),
+                      label: const Text('Cari perangkat baru'),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
-      ),
     );
   }
-
 }
 
 class _DashboardMetric extends StatelessWidget {
@@ -1944,12 +2155,17 @@ class _DashboardMetric extends StatelessWidget {
         children: [
           Icon(icon, color: color, size: 19),
           const SizedBox(height: 10),
-          Text(value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900)),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
+          ),
           const SizedBox(height: 3),
-          Text(label, style: const TextStyle(color: Colors.white54, fontSize: 9)),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white54, fontSize: 9),
+          ),
         ],
       ),
     );
@@ -2000,15 +2216,25 @@ class _DashboardAction extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                     const SizedBox(height: 3),
-                    Text(subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 9, color: Colors.white54)),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 9,
+                        color: Colors.white54,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -2073,11 +2299,15 @@ class _ConnectionCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w900, fontSize: 14)),
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 14,
+                        ),
+                      ),
                       const SizedBox(height: 4),
                       Row(
                         children: [
@@ -2085,9 +2315,7 @@ class _ConnectionCard extends StatelessWidget {
                             width: 7,
                             height: 7,
                             decoration: BoxDecoration(
-                              color: connecting
-                                  ? Colors.orangeAccent
-                                  : color,
+                              color: connecting ? Colors.orangeAccent : color,
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -2096,12 +2324,14 @@ class _ConnectionCard extends StatelessWidget {
                             connecting
                                 ? 'Menyambungkan...'
                                 : connected
-                                    ? 'Terhubung${host.isNotEmpty ? ' • $host' : ''}'
-                                    : 'Belum terhubung • Ketuk untuk memilih TV',
+                                ? 'Terhubung${host.isNotEmpty ? ' • $host' : ''}'
+                                : 'Belum terhubung • Ketuk untuk memilih TV',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                                color: Colors.white60, fontSize: 11),
+                              color: Colors.white60,
+                              fontSize: 11,
+                            ),
                           ),
                         ],
                       ),
@@ -2118,12 +2348,16 @@ class _ConnectionCard extends StatelessWidget {
                   IconButton(
                     onPressed: onDisconnect,
                     tooltip: 'Putuskan',
-                    icon: const Icon(Icons.link_off_rounded,
-                        color: Colors.white60),
+                    icon: const Icon(
+                      Icons.link_off_rounded,
+                      color: Colors.white60,
+                    ),
                   )
                 else
-                  const Icon(Icons.chevron_right_rounded,
-                      color: Colors.white54),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: Colors.white54,
+                  ),
               ],
             ),
           ),
@@ -2154,8 +2388,13 @@ class _Dpad extends StatelessWidget {
   final VoidCallback onHoldUp, onHoldDown, onHoldLeft, onHoldRight;
   final VoidCallback onReleaseUp, onReleaseDown, onReleaseLeft, onReleaseRight;
 
-  Widget _key(IconData icon, VoidCallback tap, VoidCallback hold,
-      VoidCallback release, {double size = 66}) {
+  Widget _key(
+    IconData icon,
+    VoidCallback tap,
+    VoidCallback hold,
+    VoidCallback release, {
+    double size = 66,
+  }) {
     return GestureDetector(
       onTap: tap,
       onLongPressStart: (_) => hold(),
@@ -2191,7 +2430,12 @@ class _Dpad extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _key(Icons.keyboard_arrow_left_rounded, onLeft, onHoldLeft, onReleaseLeft),
+              _key(
+                Icons.keyboard_arrow_left_rounded,
+                onLeft,
+                onHoldLeft,
+                onReleaseLeft,
+              ),
               GestureDetector(
                 onTap: onCenter,
                 child: Container(
@@ -2212,14 +2456,28 @@ class _Dpad extends StatelessWidget {
                       ),
                     ],
                   ),
-                  child: const Icon(Icons.circle, color: Colors.white, size: 15),
+                  child: const Icon(
+                    Icons.circle,
+                    color: Colors.white,
+                    size: 15,
+                  ),
                 ),
               ),
-              _key(Icons.keyboard_arrow_right_rounded, onRight, onHoldRight, onReleaseRight),
+              _key(
+                Icons.keyboard_arrow_right_rounded,
+                onRight,
+                onHoldRight,
+                onReleaseRight,
+              ),
             ],
           ),
           const Spacer(),
-          _key(Icons.keyboard_arrow_down_rounded, onDown, onHoldDown, onReleaseDown),
+          _key(
+            Icons.keyboard_arrow_down_rounded,
+            onDown,
+            onHoldDown,
+            onReleaseDown,
+          ),
         ],
       ),
     );
@@ -2265,8 +2523,10 @@ class _Touchpad extends StatelessWidget {
           children: [
             Icon(Icons.gesture_rounded, color: accent, size: 27),
             SizedBox(height: 6),
-            Text('Geser untuk navigasi • Ketuk untuk OK',
-                style: TextStyle(color: Colors.white60, fontSize: 11)),
+            Text(
+              'Geser untuk navigasi • Ketuk untuk OK',
+              style: TextStyle(color: Colors.white60, fontSize: 11),
+            ),
           ],
         ),
       ),
@@ -2302,12 +2562,15 @@ class _SquareControl extends StatelessWidget {
           children: [
             Icon(icon, color: color, size: 21),
             const SizedBox(height: 7),
-            Text(label,
-                style: const TextStyle(
-                    fontSize: 9,
-                    color: Colors.white70,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.8)),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 9,
+                color: Colors.white70,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.8,
+              ),
+            ),
           ],
         ),
       ),
@@ -2341,17 +2604,27 @@ class _RoundControl extends StatelessWidget {
               color: highlighted ? accent.withValues(alpha: 0.18) : panel,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                  color: highlighted ? accent.withValues(alpha: 0.55) : Colors.white10),
+                color: highlighted
+                    ? accent.withValues(alpha: 0.55)
+                    : Colors.white10,
+              ),
             ),
-            child: Icon(icon, color: highlighted ? accent : Colors.white, size: 27),
+            child: Icon(
+              icon,
+              color: highlighted ? accent : Colors.white,
+              size: 27,
+            ),
           ),
           const SizedBox(height: 6),
-          Text(label,
-              style: const TextStyle(
-                  fontSize: 9,
-                  color: Colors.white60,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.7)),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 9,
+              color: Colors.white60,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.7,
+            ),
+          ),
         ],
       ),
     );
@@ -2386,14 +2659,22 @@ class _MediaButton extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: emphasized ? accent.withValues(alpha: 0.18) : panel,
                   borderRadius: BorderRadius.circular(15),
-                  border: Border.all(color: emphasized ? accent : Colors.white10),
+                  border: Border.all(
+                    color: emphasized ? accent : Colors.white10,
+                  ),
                 ),
-                child: Icon(icon, color: emphasized ? accent : Colors.white, size: 24),
+                child: Icon(
+                  icon,
+                  color: emphasized ? accent : Colors.white,
+                  size: 24,
+                ),
               ),
               const SizedBox(height: 5),
-              Text(label,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 8, color: Colors.white60)),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 8, color: Colors.white60),
+              ),
             ],
           ),
         ),
@@ -2429,12 +2710,15 @@ class _VerticalControl extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Text(title,
-              style: const TextStyle(
-                  fontSize: 10,
-                  letterSpacing: 1,
-                  color: Colors.white54,
-                  fontWeight: FontWeight.w900)),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 10,
+              letterSpacing: 1,
+              color: Colors.white54,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
           const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -2456,8 +2740,10 @@ class _VerticalControl extends StatelessWidget {
               ),
             ],
           ),
-          Text(middleLabel,
-              style: const TextStyle(fontSize: 8, color: Colors.white38)),
+          Text(
+            middleLabel,
+            style: const TextStyle(fontSize: 8, color: Colors.white38),
+          ),
         ],
       ),
     );
@@ -2494,9 +2780,15 @@ class _NumberPad extends StatelessWidget {
             style: OutlinedButton.styleFrom(
               backgroundColor: panel,
               side: const BorderSide(color: Colors.white10),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
-            child: Icon(isBackspace ? Icons.backspace_outlined : Icons.keyboard_return_rounded),
+            child: Icon(
+              isBackspace
+                  ? Icons.backspace_outlined
+                  : Icons.keyboard_return_rounded,
+            ),
           );
         }
         final number = index == 10 ? 0 : index + 1;
@@ -2505,10 +2797,14 @@ class _NumberPad extends StatelessWidget {
           style: OutlinedButton.styleFrom(
             backgroundColor: panel,
             side: const BorderSide(color: Colors.white10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
           ),
-          child: Text('$number',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          child: Text(
+            '$number',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          ),
         );
       },
     );
@@ -2560,9 +2856,15 @@ class _EmptyPanel extends StatelessWidget {
           const SizedBox(height: 8),
           Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(height: 5),
-          Text(subtitle,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.4)),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white60,
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
           if (action != null) ...[const SizedBox(height: 8), action!],
         ],
       ),

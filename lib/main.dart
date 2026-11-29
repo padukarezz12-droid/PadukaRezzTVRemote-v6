@@ -20,7 +20,9 @@ Future<void> main() async {
         exception: error,
         stack: stackTrace,
         library: 'Paduka Rezz TV Remote startup',
-        context: ErrorDescription('while initializing persistent TV pairing storage'),
+        context: ErrorDescription(
+          'while initializing persistent TV pairing storage',
+        ),
       ),
     );
   }

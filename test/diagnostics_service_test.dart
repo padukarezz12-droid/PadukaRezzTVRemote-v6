@@ -19,43 +19,52 @@ void main() {
     expect(info.androidSummary, 'Tidak tersedia');
   });
 
-  test('diagnostics reports selected connection state and unsupported Bluetooth',
-      () async {
-    channel.setMockMethodCallHandler((call) async {
-      if (call.method == 'networkStatus') {
-        return <String, Object>{
-          'connected': true,
-          'wifi': true,
-          'cellular': false,
-          'ethernet': false,
-          'validated': true,
-        };
-      }
-      return null;
-    });
+  test(
+    'diagnostics reports selected connection state and unsupported Bluetooth',
+    () async {
+      channel.setMockMethodCallHandler((call) async {
+        if (call.method == 'networkStatus') {
+          return <String, Object>{
+            'connected': true,
+            'wifi': true,
+            'cellular': false,
+            'ethernet': false,
+            'validated': true,
+          };
+        }
+        return null;
+      });
 
-    final checks = await service.run(
-      linkState: LinkState.connected,
-      tvHost: '',
-    );
+      final checks = await service.run(
+        linkState: LinkState.connected,
+        tvHost: '',
+      );
 
-    expect(
-      checks.any((check) =>
-          check.name == 'Jaringan Android' && check.result == CheckResult.pass),
-      isTrue,
-    );
-    expect(
-      checks.any((check) =>
-          check.name == 'Status sesi remote' &&
-          check.result == CheckResult.pass),
-      isTrue,
-    );
-    expect(
-      checks.any((check) =>
-          check.name == 'Bluetooth' && check.result == CheckResult.unknown),
-      isTrue,
-    );
-  });
+      expect(
+        checks.any(
+          (check) =>
+              check.name == 'Jaringan Android' &&
+              check.result == CheckResult.pass,
+        ),
+        isTrue,
+      );
+      expect(
+        checks.any(
+          (check) =>
+              check.name == 'Status sesi remote' &&
+              check.result == CheckResult.pass,
+        ),
+        isTrue,
+      );
+      expect(
+        checks.any(
+          (check) =>
+              check.name == 'Bluetooth' && check.result == CheckResult.unknown,
+        ),
+        isTrue,
+      );
+    },
+  );
 
   test('diagnostics distinguishes a missing selected TV', () async {
     channel.setMockMethodCallHandler((call) async => null);
@@ -66,10 +75,12 @@ void main() {
     );
 
     expect(
-      checks.any((check) =>
-          check.name == 'Jangkauan TV' &&
-          check.result == CheckResult.unknown &&
-          check.detail == 'Belum ada TV dipilih'),
+      checks.any(
+        (check) =>
+            check.name == 'Jangkauan TV' &&
+            check.result == CheckResult.unknown &&
+            check.detail == 'Belum ada TV dipilih',
+      ),
       isTrue,
     );
   });

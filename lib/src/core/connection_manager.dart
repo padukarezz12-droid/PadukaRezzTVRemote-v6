@@ -73,7 +73,10 @@ class ConnectionManager extends ChangeNotifier {
       case LinkState.error:
       case LinkState.disconnected:
         final err = lastError;
-        if (err != null && !err.time.isBefore(_stateChangedAt.subtract(const Duration(seconds: 30)))) {
+        if (err != null &&
+            !err.time.isBefore(
+              _stateChangedAt.subtract(const Duration(seconds: 30)),
+            )) {
           switch (err.category) {
             case ErrorCategory.connection:
               if (err.code == errTimeout) return ConnectionStatus.timeout;
@@ -88,7 +91,9 @@ class ConnectionManager extends ChangeNotifier {
               break;
           }
         }
-        return _state == LinkState.error ? ConnectionStatus.error : ConnectionStatus.disconnected;
+        return _state == LinkState.error
+            ? ConnectionStatus.error
+            : ConnectionStatus.disconnected;
     }
   }
 
