@@ -1,4 +1,4 @@
-# PADUKA REZZ TV REMOTE — V6.1.0+12
+# PADUKA REZZ TV REMOTE — V6.2.0+13
 
 Project Flutter untuk mengontrol Android TV / Google TV melalui jaringan lokal menggunakan **Android TV Remote Protocol v2** (TLS pairing dan control channel). V6.1 dikembangkan dari source snapshot V6.0.0 dan mempertahankan identitas serta protokol aplikasi. Identitas paket tetap `com.padukarezz.tvremote`.
 
@@ -10,7 +10,7 @@ Project Flutter untuk mengontrol Android TV / Google TV melalui jaringan lokal m
 - Input keyboard, live text injection, manual send, dan Backspace.
 - Device manager: saved devices, rename, favorite, riwayat koneksi, remove, reconnect.
 - Diagnostics, centralized error classification, sanitasi informasi sensitif, dan pengaturan auto reconnect.
-- Material 3 adaptive interface, navigasi empat tab, dan semantic palette.
+- Material 3 adaptive interface, navigasi lima tab, dan semantic palette.
 
 
 ## V6.1 Ultimate improvements
@@ -79,3 +79,10 @@ Lingkungan audit tidak mempunyai Flutter/Dart SDK, Android SDK, Gradle CLI, atau
 ## Privasi
 
 Discovery hanya berjalan setelah tindakan pengguna. Tile tidak membutuhkan permission runtime tambahan. Manifest menggunakan permission jaringan yang sudah dipakai V5. Riwayat dan favorit lokal menyimpan metadata; credential pairing dikelola dependency remote. Jangan bagikan alamat IP/nama TV dari diagnostic report tanpa meninjaunya.
+
+## V6.2.0+13 — Device Center & Material 3 redesign
+
+- Dedicated Device Center tab with connection state, device address, saved-device/favorite/history totals, and direct management actions.
+- Quick controls for Home, Back, Play/Pause, Mute, and volume, using the existing authenticated remote session; controls remain disabled while disconnected.
+- Centralized Material 3 theme tokens for dark/light modes, typography, cards, navigation, inputs, dialogs, buttons, chips, and sliders.
+- No dependency additions or protocol changes. Existing TLS pairing, saved-device persistence, auto-reconnect, remote D-pad, keyboard, touchpad, apps, diagnostics, and Android Quick Settings Tile stay in place.

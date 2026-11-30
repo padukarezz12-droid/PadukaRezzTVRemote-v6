@@ -13,9 +13,11 @@ import 'core/connection_manager.dart' as cm;
 import 'core/device_manager.dart';
 import 'core/pairing_code.dart';
 import 'diagnostics/diagnostics_page.dart';
+import 'device_center_page.dart';
 import 'keyboard_text_patch.dart';
 
 part 'remote_home_components.dart';
+part 'remote_home_device_center.dart';
 
 class RemoteHome extends StatefulWidget {
   const RemoteHome({super.key});
@@ -330,10 +332,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                     alignment: Alignment.centerRight,
                     child: Text(
                       '${normalized.length}/${PairingCode.length}',
-                      style: TextStyle(
-                        color: textSecondary,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: textSecondary, fontSize: 12),
                     ),
                   ),
                   if (controller.text.isNotEmpty && !isValid)
@@ -867,6 +866,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                   _buildRemoteTab(),
                   _buildKeyboardTab(),
                   _buildAppsTab(),
+                  this._buildDeviceCenterTab(),
                 ],
               ),
             ),
@@ -898,6 +898,11 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
             icon: Icon(Icons.apps_outlined),
             selectedIcon: Icon(Icons.apps_rounded, color: accent),
             label: 'Aplikasi',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.devices_other_outlined),
+            selectedIcon: Icon(Icons.devices_other_rounded, color: accent),
+            label: 'Perangkat',
           ),
         ],
       ),
@@ -1275,11 +1280,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
           Center(
             child: Text(
               'PADUKA REZZ TV REMOTE  •  v$appVersion',
-              style: TextStyle(
-                color: textMuted,
-                fontSize: 9,
-                letterSpacing: 1,
-              ),
+              style: TextStyle(color: textMuted, fontSize: 9, letterSpacing: 1),
             ),
           ),
         ],
@@ -1878,9 +1879,11 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      for (var i = 0;
-                          i < AppSettingsStore.accentPresets.length;
-                          i++)
+                      for (
+                        var i = 0;
+                        i < AppSettingsStore.accentPresets.length;
+                        i++
+                      )
                         ChoiceChip(
                           selected:
                               AppSettingsStore.instance.accentPresetIndex == i,
@@ -1923,8 +1926,10 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                   ),
                   Slider(
                     value: timeoutValue.toDouble(),
-                    min: AppSettingsStore.minConnectionTimeoutSeconds.toDouble(),
-                    max: AppSettingsStore.maxConnectionTimeoutSeconds.toDouble(),
+                    min: AppSettingsStore.minConnectionTimeoutSeconds
+                        .toDouble(),
+                    max: AppSettingsStore.maxConnectionTimeoutSeconds
+                        .toDouble(),
                     divisions: 11,
                     label: '$timeoutValue detik',
                     onChanged: (value) {
@@ -1939,10 +1944,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                   Divider(height: 22, color: borderSubtle),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      Icons.monitor_heart_outlined,
-                      color: accent,
-                    ),
+                    leading: Icon(Icons.monitor_heart_outlined, color: accent),
                     title: const Text('Diagnostik koneksi'),
                     subtitle: const Text(
                       'Lihat protokol, perangkat, dan status sesi.',
@@ -2003,10 +2005,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      Icons.privacy_tip_outlined,
-                      color: accent,
-                    ),
+                    leading: Icon(Icons.privacy_tip_outlined, color: accent),
                     title: const Text('Izin & privasi'),
                     subtitle: const Text(
                       'Akses internet, status jaringan, Wi-Fi, dan multicast dipakai untuk menemukan serta mengontrol TV di jaringan lokal. Aplikasi tidak meminta akses lokasi, kamera, mikrofon, atau Bluetooth.',
@@ -2014,10 +2013,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      Icons.info_outline_rounded,
-                      color: accent,
-                    ),
+                    leading: Icon(Icons.info_outline_rounded, color: accent),
                     title: const Text('Tentang aplikasi'),
                     subtitle: Text('$appName · versi $appVersion'),
                     trailing: const Icon(Icons.chevron_right_rounded),
@@ -2240,9 +2236,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                               ),
                               title: Text(
                                 entry.deviceName,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                                style: TextStyle(fontWeight: FontWeight.w700),
                               ),
                               subtitle: Text(
                                 '${_formatHistoryTime(entry.lastConnectedAt)} • ${entry.connectionCount} koneksi',

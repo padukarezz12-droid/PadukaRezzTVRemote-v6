@@ -1,5 +1,16 @@
 # Changelog
 
+## 6.2.0+13 — Device Center & Material 3 rebuild
+
+- Added a fifth Device Center destination with a live connection panel and device statistics.
+- Added quick Home, Back, Play/Pause, Mute, and volume controls, guarded by connection state.
+- Added direct access to saved devices, keyboard, diagnostics, and settings.
+- Consolidated app-wide Material 3 styling into `AppTheme` and updated semantic palette values.
+- Added Device Center widget tests and an explicit V6.2.0 version metadata test.
+- Updated CI push targeting and Android artifact naming for the V6.2.0 upgrade branch.
+- Preserved the existing Android TV Remote v2 transport, pairing storage, native Quick Settings Tile, Gradle/AGP/Kotlin toolchain, and locked dependencies.
+
+
 ## 6.1.0+12 — Ultimate polish
 
 - Added persistent Dark, Light, and System appearance modes.

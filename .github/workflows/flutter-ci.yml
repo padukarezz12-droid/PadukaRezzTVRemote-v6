@@ -2,7 +2,7 @@ name: Paduka Rezz TV Remote CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, feature/v6.2.0-ultimate-rebuild]
   pull_request:
   workflow_dispatch:
 
@@ -89,7 +89,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: paduka-rezz-tv-remote-v6.1.0-android
+          name: paduka-rezz-tv-remote-v6.2.0-android
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/bundle/release/app-release.aab

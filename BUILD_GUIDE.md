@@ -37,8 +37,8 @@ flutter build appbundle --release
 Push ke `main`/`master`, buat pull request, atau jalankan workflow manual dari tab Actions. Periksa status semua step; artifact hanya dianggap valid bila build job sukses.
 
 
-## V6.1.0+12 release checks
+## V6.2.0+13 release checks
 
-Before pushing the upgrade branch, run `dart format lib test`, `flutter analyze`, and `flutter test --reporter expanded`. GitHub Actions repeats the checks and builds both release APK and AAB artifacts. Download `paduka-rezz-tv-remote-v6.1.0-android` from the successful workflow run.
+Before pushing the upgrade branch, run `dart format lib test`, `flutter analyze`, and `flutter test --reporter expanded`. GitHub Actions repeats the checks and builds both release APK and AAB artifacts. Download `paduka-rezz-tv-remote-v6.2.0-android` from the successful workflow run.
 
 The release build is debug-signed for personal device testing. Configure private release signing through GitHub Actions secrets before publishing to an app store.
