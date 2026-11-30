@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'app_info.dart';
 import 'app_settings.dart';
 import 'remote_home.dart';
-import 'design/app_palette.dart';
 
 export 'design/app_palette.dart';
 
@@ -44,9 +43,7 @@ class PadukaRezzApp extends StatelessWidget {
     final foreground = isDark
         ? const Color(0xFFF5F7FB)
         : const Color(0xFF172033);
-    final muted = isDark
-        ? const Color(0xFFB7C1D0)
-        : const Color(0xFF59677B);
+    final muted = isDark ? const Color(0xFFB7C1D0) : const Color(0xFF59677B);
     final scheme = ColorScheme.fromSeed(
       seedColor: seedColor,
       brightness: brightness,
@@ -62,10 +59,9 @@ class PadukaRezzApp extends StatelessWidget {
       cardColor: surface,
       dividerColor: isDark ? Colors.white12 : const Color(0xFFDDE4ED),
       splashFactory: InkSparkle.splashFactory,
-      textTheme: ThemeData(brightness: brightness).textTheme.apply(
-        bodyColor: foreground,
-        displayColor: foreground,
-      ),
+      textTheme: ThemeData(
+        brightness: brightness,
+      ).textTheme.apply(bodyColor: foreground, displayColor: foreground),
       appBarTheme: AppBarTheme(
         backgroundColor: background,
         foregroundColor: foreground,
@@ -74,9 +70,7 @@ class PadukaRezzApp extends StatelessWidget {
         centerTitle: false,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: isDark
-            ? const Color(0xFF0E1522)
-            : Colors.white,
+        backgroundColor: isDark ? const Color(0xFF0E1522) : Colors.white,
         indicatorColor: seedColor.withValues(alpha: 0.16),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
@@ -99,9 +93,7 @@ class PadukaRezzApp extends StatelessWidget {
       dialogTheme: DialogThemeData(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
