@@ -4,7 +4,7 @@
 
 - Flutter stable sesuai constraint dalam `pubspec.yaml` (CI menggunakan Flutter 3.50.1).
 - JDK 17 dan Android SDK platform/build-tools yang dibutuhkan `compileSdk 36`.
-- Gradle CLI 8.11.1 untuk membuat wrapper bila wrapper tidak disertakan.
+- Gradle 9.3.1 untuk membuat wrapper bila wrapper tidak disertakan (sesuai versi wrapper yang dikomit).
 
 ## Perintah
 
@@ -35,3 +35,10 @@ flutter build appbundle --release
 ## GitHub Actions
 
 Push ke `main`/`master`, buat pull request, atau jalankan workflow manual dari tab Actions. Periksa status semua step; artifact hanya dianggap valid bila build job sukses.
+
+
+## V6.1.0+12 release checks
+
+Before pushing the upgrade branch, run `dart format lib test`, `flutter analyze`, and `flutter test --reporter expanded`. GitHub Actions repeats the checks and builds both release APK and AAB artifacts. Download `paduka-rezz-tv-remote-v6.1.0-android` from the successful workflow run.
+
+The release build is debug-signed for personal device testing. Configure private release signing through GitHub Actions secrets before publishing to an app store.

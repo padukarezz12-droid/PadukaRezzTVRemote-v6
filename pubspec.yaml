@@ -1,7 +1,7 @@
 name: paduka_rezz_tv_remote
 description: Paduka Rezz TV Remote - premium Flutter remote for Android TV over local Wi-Fi.
 publish_to: 'none'
-version: 6.0.0+11
+version: 6.1.0+12
 
 environment:
   sdk: '>=3.12.2 <4.0.0'
