@@ -7,12 +7,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'app_info.dart';
+import 'app_settings.dart';
 import 'core/app_error.dart' as ae;
 import 'core/connection_manager.dart' as cm;
 import 'core/device_manager.dart';
 import 'core/pairing_code.dart';
 import 'diagnostics/diagnostics_page.dart';
 import 'keyboard_text_patch.dart';
+
+part 'remote_home_components.dart';
 
 class RemoteHome extends StatefulWidget {
   const RemoteHome({super.key});
@@ -224,7 +227,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                 devices.isEmpty
                     ? 'Belum ada TV ditemukan. Pastikan HP dan TV berada di jaringan Wi-Fi yang sama.'
                     : '${devices.length} perangkat ditemukan di jaringan lokal.',
-                style: const TextStyle(color: Colors.white60),
+                style: TextStyle(color: textSecondary),
               ),
               const SizedBox(height: 14),
               if (devices.isEmpty)
@@ -245,13 +248,13 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                 ...devices.map(
                   (device) => ListTile(
                     contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                    leading: const CircleAvatar(
+                    leading: CircleAvatar(
                       backgroundColor: Color(0xFF1D3845),
                       child: Icon(Icons.tv_rounded, color: accent),
                     ),
                     title: Text(
                       device.name,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                     subtitle: Text('${device.host}:${device.controlPort}'),
                     trailing: const Icon(Icons.chevron_right_rounded),
@@ -285,9 +288,9 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Masukkan 6 karakter kode HEX yang tampil di layar TV (0–9 dan A–F).',
-                    style: TextStyle(color: Colors.white70),
+                    style: TextStyle(color: textSecondary),
                   ),
                   const SizedBox(height: 18),
                   TextField(
@@ -309,7 +312,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                       }),
                     ],
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 25,
                       letterSpacing: 8,
                       fontWeight: FontWeight.w800,
@@ -327,8 +330,8 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                     alignment: Alignment.centerRight,
                     child: Text(
                       '${normalized.length}/${PairingCode.length}',
-                      style: const TextStyle(
-                        color: Colors.white54,
+                      style: TextStyle(
+                        color: textSecondary,
                         fontSize: 12,
                       ),
                     ),
@@ -388,7 +391,9 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() => _isConnecting = true);
     try {
-      await _remote.connect(device, onPairingCode: _requestPairingCode);
+      await _connectWithTimeout(
+        () => _remote.connect(device, onPairingCode: _requestPairingCode),
+      );
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('last_device_id', device.id);
       await _deviceStore?.recordConnection(
@@ -421,9 +426,11 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() => _isConnecting = true);
     try {
-      await _remote.connectToSaved(
-        device.id,
-        onPairingCode: _requestPairingCode,
+      await _connectWithTimeout(
+        () => _remote.connectToSaved(
+          device.id,
+          onPairingCode: _requestPairingCode,
+        ),
       );
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('last_device_id', device.id);
@@ -465,13 +472,36 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _connectWithTimeout(Future<void> Function() operation) async {
+    final seconds = AppSettingsStore.instance.connectionTimeoutSeconds;
+    try {
+      await operation().timeout(Duration(seconds: seconds));
+    } on TimeoutException {
+      // Future.timeout does not cancel the underlying operation. Explicitly
+      // disconnect so a late completion cannot leave a hidden remote session.
+      _remote.disconnect();
+      throw TimeoutException('Koneksi TV melewati batas $seconds detik.');
+    }
+  }
+
+  void _provideFeedback({required bool strong}) {
+    if (_hapticsEnabled) {
+      unawaited(
+        strong ? HapticFeedback.lightImpact() : HapticFeedback.selectionClick(),
+      );
+    }
+    if (AppSettingsStore.instance.soundFeedbackEnabled) {
+      unawaited(SystemSound.play(SystemSoundType.click));
+    }
+  }
+
   Future<void> _send(RemoteKeyCode key) async {
     if (!_connected) {
       _showMessage('Hubungkan TV terlebih dahulu.');
       return;
     }
     try {
-      if (_hapticsEnabled) HapticFeedback.selectionClick();
+      _provideFeedback(strong: false);
       _remote.sendKey(key);
       if (mounted) setState(() => _lastAction = 'Perintah remote dikirim');
     } catch (e) {
@@ -541,7 +571,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
       await _applyKeyboardText(value);
       if (mounted) setState(() => _lastAction = 'Teks dikirim ke TV');
       _showMessage('Teks dikirim ke TV.');
-      if (_hapticsEnabled) HapticFeedback.lightImpact();
+      _provideFeedback(strong: true);
     } catch (e) {
       _reportError(e, 'Gagal mengirim teks');
     }
@@ -758,11 +788,22 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: AppSettingsStore.instance,
+      builder: (context, _) {
+        // Depend on platform brightness so ThemeMode.system refreshes tokens.
+        MediaQuery.platformBrightnessOf(context);
+        return _buildScaffold(context);
+      },
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: ink,
         titleSpacing: 18,
-        title: const Row(
+        title: Row(
           children: [
             Icon(Icons.tv_rounded, color: accent, size: 23),
             SizedBox(width: 9),
@@ -833,11 +874,11 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
         ),
       ),
       bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF0E1522),
+        backgroundColor: navigationSurface,
         indicatorColor: accent.withValues(alpha: 0.18),
         selectedIndex: _selectedTab,
         onDestinationSelected: _selectTab,
-        destinations: const [
+        destinations: [
           NavigationDestination(
             icon: Icon(Icons.dashboard_outlined),
             selectedIcon: Icon(Icons.dashboard_rounded, color: accent),
@@ -913,7 +954,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.waves_rounded, color: accent, size: 18),
+                    Icon(Icons.waves_rounded, color: accent, size: 18),
                     const SizedBox(width: 8),
                     const Text(
                       'SMART TV CONTROL CENTER',
@@ -966,13 +1007,14 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                 const SizedBox(height: 22),
                 const Text(
                   'Remote TV,',
-                  style: TextStyle(
+                  style: const TextStyle(
+                    color: Colors.white,
                     fontSize: 29,
                     fontWeight: FontWeight.w900,
                     height: 1.05,
                   ),
                 ),
-                const Text(
+                Text(
                   'lebih praktis.',
                   style: TextStyle(
                     color: accent,
@@ -1031,8 +1073,8 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                       tooltip: 'Kelola perangkat',
                       icon: const Icon(Icons.devices_rounded),
                       style: IconButton.styleFrom(
-                        backgroundColor: Colors.white.withValues(alpha: 0.09),
-                        foregroundColor: Colors.white,
+                        backgroundColor: textPrimary.withValues(alpha: 0.09),
+                        foregroundColor: textPrimary,
                         minimumSize: const Size(50, 50),
                       ),
                     ),
@@ -1080,7 +1122,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
               Expanded(child: _sectionTitle('AKSES CEPAT')),
               Text(
                 '5 pintasan',
-                style: TextStyle(color: Colors.white38, fontSize: 10),
+                style: TextStyle(color: textMuted, fontSize: 10),
               ),
             ],
           ),
@@ -1158,16 +1200,16 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                 decoration: BoxDecoration(
                   color: panel,
                   borderRadius: BorderRadius.circular(17),
-                  border: Border.all(color: Colors.white10),
+                  border: Border.all(color: borderSubtle),
                 ),
                 child: ListTile(
-                  leading: const CircleAvatar(
+                  leading: CircleAvatar(
                     backgroundColor: Color(0xFF1D3845),
                     child: Icon(Icons.tv_rounded, color: accent),
                   ),
                   title: Text(
                     displayName,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+                    style: TextStyle(fontWeight: FontWeight.w800),
                   ),
                   subtitle: Text(
                     '${device.host ?? 'IP belum diketahui'} • ${device.isPaired ? 'Pairing tersimpan' : 'Belum dipasangkan'}',
@@ -1178,7 +1220,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                         : Icons.chevron_right_rounded,
                     color: _connected && _activeDeviceId == device.id
                         ? accent
-                        : Colors.white54,
+                        : textSecondary,
                   ),
                   onTap: () => _connectSaved(device),
                 ),
@@ -1190,12 +1232,12 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
             decoration: BoxDecoration(
               color: panelSoft,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.white10),
+              border: Border.all(color: borderSubtle),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.lightbulb_outline_rounded, color: accent),
+                Icon(Icons.lightbulb_outline_rounded, color: accent),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -1206,10 +1248,10 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                         style: TextStyle(fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
+                      Text(
                         'Gunakan Wi-Fi atau hotspot yang sama di HP dan TV. Jika TV tidak ditemukan, pastikan perangkat tidak memakai jaringan tamu atau isolasi perangkat.',
                         style: TextStyle(
-                          color: Colors.white60,
+                          color: textSecondary,
                           fontSize: 11,
                           height: 1.45,
                         ),
@@ -1217,7 +1259,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                       const SizedBox(height: 7),
                       Text(
                         _lastAction,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: accent,
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
@@ -1233,8 +1275,8 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
           Center(
             child: Text(
               'PADUKA REZZ TV REMOTE  •  v$appVersion',
-              style: const TextStyle(
-                color: Colors.white30,
+              style: TextStyle(
+                color: textMuted,
                 fontSize: 9,
                 letterSpacing: 1,
               ),
@@ -1403,9 +1445,9 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
             style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900),
           ),
           const SizedBox(height: 5),
-          const Text(
+          Text(
             'Ketik dari HP dan kirim teks ke kolom input yang sedang aktif di TV.',
-            style: TextStyle(color: Colors.white60, height: 1.4),
+            style: TextStyle(color: textSecondary, height: 1.4),
           ),
           const SizedBox(height: 18),
           Container(
@@ -1413,13 +1455,13 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
             decoration: BoxDecoration(
               color: panel,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white10),
+              border: Border.all(color: borderSubtle),
             ),
             child: Column(
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.keyboard_rounded, color: accent),
+                    Icon(Icons.keyboard_rounded, color: accent),
                     const SizedBox(width: 8),
                     const Expanded(
                       child: Text(
@@ -1442,7 +1484,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                         }
                       },
                     ),
-                    const Text('Live', style: TextStyle(color: Colors.white70)),
+                    Text('Live', style: TextStyle(color: textSecondary)),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -1492,10 +1534,10 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                   ],
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Tips: buka kolom pencarian di TV terlebih dahulu. Mode Live mengirim perubahan teks saat kamu mengetik.',
                   style: TextStyle(
-                    color: Colors.white54,
+                    color: textSecondary,
                     fontSize: 11,
                     height: 1.4,
                   ),
@@ -1610,9 +1652,9 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
             style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900),
           ),
           const SizedBox(height: 5),
-          const Text(
+          Text(
             'Pintasan membuka aplikasi populer di TV.',
-            style: TextStyle(color: Colors.white60),
+            style: TextStyle(color: textSecondary),
           ),
           const SizedBox(height: 18),
           GridView.builder(
@@ -1634,7 +1676,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                   decoration: BoxDecoration(
                     color: panel,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white10),
+                    border: Border.all(color: borderSubtle),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -1643,7 +1685,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                       const SizedBox(height: 9),
                       Text(
                         app.name,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+                        style: TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ],
                   ),
@@ -1693,6 +1735,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
   }
 
   Future<void> _showSettings() async {
+    var timeoutValue = AppSettingsStore.instance.connectionTimeoutSeconds;
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: panel,
@@ -1711,9 +1754,9 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                     style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
                   ),
                   const SizedBox(height: 5),
-                  const Text(
+                  Text(
                     'Atur perilaku aplikasi Paduka Rezz TV Remote.',
-                    style: TextStyle(color: Colors.white60, fontSize: 12),
+                    style: TextStyle(color: textSecondary, fontSize: 12),
                   ),
                   const SizedBox(height: 14),
                   SwitchListTile.adaptive(
@@ -1765,10 +1808,138 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                       }
                     },
                   ),
-                  const Divider(height: 22, color: Colors.white12),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    value: AppSettingsStore.instance.soundFeedbackEnabled,
+                    activeColor: accent,
+                    title: const Text('Suara tombol'),
+                    subtitle: const Text(
+                      'Putar bunyi klik sistem saat mengirim perintah.',
+                    ),
+                    onChanged: (value) async {
+                      await AppSettingsStore.instance.setSoundFeedbackEnabled(
+                        value,
+                      );
+                      if (!mounted) return;
+                      setState(() {});
+                      updateSheet(() {});
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'TEMA APLIKASI',
+                    style: TextStyle(
+                      color: textSecondary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<ThemeMode>(
+                    value: AppSettingsStore.instance.themeMode,
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.palette_outlined),
+                    ),
+                    items: const <DropdownMenuItem<ThemeMode>>[
+                      DropdownMenuItem(
+                        value: ThemeMode.system,
+                        child: Text('Ikuti sistem'),
+                      ),
+                      DropdownMenuItem(
+                        value: ThemeMode.dark,
+                        child: Text('Gelap'),
+                      ),
+                      DropdownMenuItem(
+                        value: ThemeMode.light,
+                        child: Text('Terang'),
+                      ),
+                    ],
+                    onChanged: (value) async {
+                      if (value == null) return;
+                      await AppSettingsStore.instance.setThemeMode(value);
+                      if (!mounted) return;
+                      setState(() {});
+                      updateSheet(() {});
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'WARNA AKSEN',
+                    style: TextStyle(
+                      color: textSecondary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (var i = 0;
+                          i < AppSettingsStore.accentPresets.length;
+                          i++)
+                        ChoiceChip(
+                          selected:
+                              AppSettingsStore.instance.accentPresetIndex == i,
+                          avatar: CircleAvatar(
+                            radius: 7,
+                            backgroundColor: AppSettingsStore.accentPresets[i],
+                          ),
+                          label: Text(AppSettingsStore.accentPresetNames[i]),
+                          onSelected: (_) async {
+                            await AppSettingsStore.instance.setAccentPreset(i);
+                            if (!mounted) return;
+                            setState(() {});
+                            updateSheet(() {});
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'BATAS WAKTU KONEKSI',
+                          style: TextStyle(
+                            color: textSecondary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '$timeoutValue detik',
+                        style: TextStyle(
+                          color: accent,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    value: timeoutValue.toDouble(),
+                    min: AppSettingsStore.minConnectionTimeoutSeconds.toDouble(),
+                    max: AppSettingsStore.maxConnectionTimeoutSeconds.toDouble(),
+                    divisions: 11,
+                    label: '$timeoutValue detik',
+                    onChanged: (value) {
+                      updateSheet(() => timeoutValue = value.round());
+                    },
+                    onChangeEnd: (value) async {
+                      await AppSettingsStore.instance
+                          .setConnectionTimeoutSeconds(value.round());
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                  Divider(height: 22, color: borderSubtle),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.monitor_heart_outlined,
                       color: accent,
                     ),
@@ -1784,12 +1955,12 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.dashboard_customize_rounded,
                       color: accent,
                     ),
                     title: const Text('Quick Settings Tile'),
-                    subtitle: const Text(
+                    subtitle: Text(
                       'Tambahkan pintasan remote ke panel notifikasi Android.',
                     ),
                     trailing: const Icon(Icons.add_circle_outline_rounded),
@@ -1832,7 +2003,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.privacy_tip_outlined,
                       color: accent,
                     ),
@@ -1843,7 +2014,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.info_outline_rounded,
                       color: accent,
                     ),
@@ -1899,8 +2070,8 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
     alignment: Alignment.centerLeft,
     child: Text(
       title,
-      style: const TextStyle(
-        color: Colors.white54,
+      style: TextStyle(
+        color: textSecondary,
         fontSize: 11,
         fontWeight: FontWeight.w900,
         letterSpacing: 1.5,
@@ -1941,9 +2112,9 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
                   ),
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'Favorit ditampilkan lebih dahulu. Satu TV dapat aktif pada satu waktu.',
-                    style: TextStyle(color: Colors.white60),
+                    style: TextStyle(color: textSecondary),
                   ),
                   const SizedBox(height: 12),
                   Expanded(
@@ -1974,7 +2145,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                                   borderRadius: BorderRadius.circular(16),
                                 ),
                                 child: ListTile(
-                                  leading: const CircleAvatar(
+                                  leading: CircleAvatar(
                                     backgroundColor: Color(0xFF1D3845),
                                     child: Icon(
                                       Icons.tv_rounded,
@@ -1985,7 +2156,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                                     device.renamed.isNotEmpty
                                         ? device.renamed
                                         : device.name,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
@@ -2020,7 +2191,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                                                 device.id,
                                               )
                                               ? const Color(0xFFFFC857)
-                                              : Colors.white54,
+                                              : textSecondary,
                                         ),
                                       ),
                                       PopupMenuButton<String>(
@@ -2049,10 +2220,10 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                         ],
                         if (recentHistory.isNotEmpty) ...[
                           const SizedBox(height: 10),
-                          const Text(
+                          Text(
                             'RIWAYAT KONEKSI',
                             style: TextStyle(
-                              color: Colors.white54,
+                              color: textSecondary,
                               fontSize: 11,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 1.4,
@@ -2063,13 +2234,13 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                             ListTile(
                               dense: true,
                               contentPadding: EdgeInsets.zero,
-                              leading: const Icon(
+                              leading: Icon(
                                 Icons.history_rounded,
-                                color: Colors.white54,
+                                color: textSecondary,
                               ),
                               title: Text(
                                 entry.deviceName,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -2080,8 +2251,8 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                                   ? null
                                   : Text(
                                       entry.host!,
-                                      style: const TextStyle(
-                                        color: Colors.white38,
+                                      style: TextStyle(
+                                        color: textMuted,
                                         fontSize: 10,
                                       ),
                                     ),
@@ -2123,750 +2294,6 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _DashboardMetric extends StatelessWidget {
-  const _DashboardMetric({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 12, 10, 11),
-      decoration: BoxDecoration(
-        color: panel,
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 19),
-          const SizedBox(height: 10),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white54, fontSize: 9),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DashboardAction extends StatelessWidget {
-  const _DashboardAction({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: panel,
-      borderRadius: BorderRadius.circular(17),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(17),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(17),
-            border: Border.all(color: Colors.white10),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 39,
-                height: 39,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Icon(icon, color: accent, size: 20),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 9,
-                        color: Colors.white54,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TvAppShortcut {
-  const _TvAppShortcut(this.name, this.packageName, this.icon);
-  final String name;
-  final String packageName;
-  final IconData icon;
-}
-
-class _ConnectionCard extends StatelessWidget {
-  const _ConnectionCard({
-    required this.connected,
-    required this.connecting,
-    required this.title,
-    required this.host,
-    required this.onTap,
-    this.onDisconnect,
-  });
-
-  final bool connected;
-  final bool connecting;
-  final String title;
-  final String host;
-  final VoidCallback onTap;
-  final VoidCallback? onDisconnect;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = connected ? accent : Colors.orangeAccent;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
-      child: Material(
-        color: panel,
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(Icons.tv_rounded, color: color, size: 24),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 14,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Container(
-                            width: 7,
-                            height: 7,
-                            decoration: BoxDecoration(
-                              color: connecting ? Colors.orangeAccent : color,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            connecting
-                                ? 'Menyambungkan...'
-                                : connected
-                                ? 'Terhubung${host.isNotEmpty ? ' • $host' : ''}'
-                                : 'Belum terhubung • Ketuk untuk memilih TV',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white60,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                if (connecting)
-                  const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                else if (connected)
-                  IconButton(
-                    onPressed: onDisconnect,
-                    tooltip: 'Putuskan',
-                    icon: const Icon(
-                      Icons.link_off_rounded,
-                      color: Colors.white60,
-                    ),
-                  )
-                else
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: Colors.white54,
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Dpad extends StatelessWidget {
-  const _Dpad({
-    required this.onUp,
-    required this.onDown,
-    required this.onLeft,
-    required this.onRight,
-    required this.onCenter,
-    required this.onHoldUp,
-    required this.onHoldDown,
-    required this.onHoldLeft,
-    required this.onHoldRight,
-    required this.onReleaseUp,
-    required this.onReleaseDown,
-    required this.onReleaseLeft,
-    required this.onReleaseRight,
-  });
-
-  final VoidCallback onUp, onDown, onLeft, onRight, onCenter;
-  final VoidCallback onHoldUp, onHoldDown, onHoldLeft, onHoldRight;
-  final VoidCallback onReleaseUp, onReleaseDown, onReleaseLeft, onReleaseRight;
-
-  Widget _key(
-    IconData icon,
-    VoidCallback tap,
-    VoidCallback hold,
-    VoidCallback release, {
-    double size = 66,
-  }) {
-    return GestureDetector(
-      onTap: tap,
-      onLongPressStart: (_) => hold(),
-      onLongPressEnd: (_) => release(),
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: panelSoft,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.white10),
-        ),
-        child: Icon(icon, color: Colors.white, size: 29),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 258,
-      height: 258,
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0D1420),
-        borderRadius: BorderRadius.circular(34),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        children: [
-          _key(Icons.keyboard_arrow_up_rounded, onUp, onHoldUp, onReleaseUp),
-          const Spacer(),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _key(
-                Icons.keyboard_arrow_left_rounded,
-                onLeft,
-                onHoldLeft,
-                onReleaseLeft,
-              ),
-              GestureDetector(
-                onTap: onCenter,
-                child: Container(
-                  width: 70,
-                  height: 70,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      colors: [accent, Color(0xFF168E9C)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: accent.withValues(alpha: 0.24),
-                        blurRadius: 20,
-                        spreadRadius: 1,
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.circle,
-                    color: Colors.white,
-                    size: 15,
-                  ),
-                ),
-              ),
-              _key(
-                Icons.keyboard_arrow_right_rounded,
-                onRight,
-                onHoldRight,
-                onReleaseRight,
-              ),
-            ],
-          ),
-          const Spacer(),
-          _key(
-            Icons.keyboard_arrow_down_rounded,
-            onDown,
-            onHoldDown,
-            onReleaseDown,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Touchpad extends StatelessWidget {
-  const _Touchpad({
-    required this.onSwipeUp,
-    required this.onSwipeDown,
-    required this.onSwipeLeft,
-    required this.onSwipeRight,
-    required this.onTap,
-  });
-  final VoidCallback onSwipeUp, onSwipeDown, onSwipeLeft, onSwipeRight, onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    Offset? start;
-    return GestureDetector(
-      onTap: onTap,
-      onPanStart: (details) => start = details.localPosition,
-      onPanEnd: (details) {
-        if (start == null) return;
-        final delta = details.localPosition - start!;
-        if (delta.distance < 18) return;
-        if (delta.dx.abs() > delta.dy.abs()) {
-          delta.dx > 0 ? onSwipeRight() : onSwipeLeft();
-        } else {
-          delta.dy > 0 ? onSwipeDown() : onSwipeUp();
-        }
-      },
-      child: Container(
-        width: double.infinity,
-        height: 116,
-        decoration: BoxDecoration(
-          color: panel,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.white10),
-        ),
-        child: const Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.gesture_rounded, color: accent, size: 27),
-            SizedBox(height: 6),
-            Text(
-              'Geser untuk navigasi • Ketuk untuk OK',
-              style: TextStyle(color: Colors.white60, fontSize: 11),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SquareControl extends StatelessWidget {
-  const _SquareControl({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.color = accent,
-  });
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(17),
-      child: Ink(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
-        decoration: BoxDecoration(
-          color: panel,
-          borderRadius: BorderRadius.circular(17),
-          border: Border.all(color: Colors.white10),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: color, size: 21),
-            const SizedBox(height: 7),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 9,
-                color: Colors.white70,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.8,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RoundControl extends StatelessWidget {
-  const _RoundControl({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.highlighted = false,
-  });
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool highlighted;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Column(
-        children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: highlighted ? accent.withValues(alpha: 0.18) : panel,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: highlighted
-                    ? accent.withValues(alpha: 0.55)
-                    : Colors.white10,
-              ),
-            ),
-            child: Icon(
-              icon,
-              color: highlighted ? accent : Colors.white,
-              size: 27,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 9,
-              color: Colors.white60,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.7,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MediaButton extends StatelessWidget {
-  const _MediaButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.emphasized = false,
-  });
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool emphasized;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 9),
-          child: Column(
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: emphasized ? accent.withValues(alpha: 0.18) : panel,
-                  borderRadius: BorderRadius.circular(15),
-                  border: Border.all(
-                    color: emphasized ? accent : Colors.white10,
-                  ),
-                ),
-                child: Icon(
-                  icon,
-                  color: emphasized ? accent : Colors.white,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 8, color: Colors.white60),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _VerticalControl extends StatelessWidget {
-  const _VerticalControl({
-    required this.title,
-    required this.topIcon,
-    required this.bottomIcon,
-    required this.middleIcon,
-    required this.onTop,
-    required this.onBottom,
-    required this.onMiddle,
-    required this.middleLabel,
-  });
-  final String title;
-  final IconData topIcon, bottomIcon, middleIcon;
-  final VoidCallback onTop, onBottom, onMiddle;
-  final String middleLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: panel,
-        borderRadius: BorderRadius.circular(19),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 10,
-              letterSpacing: 1,
-              color: Colors.white54,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              IconButton.filledTonal(
-                onPressed: onTop,
-                icon: Icon(topIcon),
-                style: IconButton.styleFrom(backgroundColor: panelSoft),
-              ),
-              IconButton(
-                onPressed: onMiddle,
-                icon: Icon(middleIcon, color: accent),
-                tooltip: middleLabel,
-              ),
-              IconButton.filledTonal(
-                onPressed: onBottom,
-                icon: Icon(bottomIcon),
-                style: IconButton.styleFrom(backgroundColor: panelSoft),
-              ),
-            ],
-          ),
-          Text(
-            middleLabel,
-            style: const TextStyle(fontSize: 8, color: Colors.white38),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NumberPad extends StatelessWidget {
-  const _NumberPad({
-    required this.onNumber,
-    required this.onBackspace,
-    required this.onEnter,
-  });
-  final ValueChanged<int> onNumber;
-  final VoidCallback onBackspace;
-  final VoidCallback onEnter;
-
-  @override
-  Widget build(BuildContext context) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: 12,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        crossAxisSpacing: 9,
-        mainAxisSpacing: 9,
-        childAspectRatio: 2.15,
-      ),
-      itemBuilder: (context, index) {
-        if (index == 9 || index == 11) {
-          final isBackspace = index == 9;
-          return OutlinedButton(
-            onPressed: isBackspace ? onBackspace : onEnter,
-            style: OutlinedButton.styleFrom(
-              backgroundColor: panel,
-              side: const BorderSide(color: Colors.white10),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            child: Icon(
-              isBackspace
-                  ? Icons.backspace_outlined
-                  : Icons.keyboard_return_rounded,
-            ),
-          );
-        }
-        final number = index == 10 ? 0 : index + 1;
-        return OutlinedButton(
-          onPressed: () => onNumber(number),
-          style: OutlinedButton.styleFrom(
-            backgroundColor: panel,
-            side: const BorderSide(color: Colors.white10),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-          child: Text(
-            '$number',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _SystemChip extends StatelessWidget {
-  const _SystemChip(this.label, this.icon, this.onTap);
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return ActionChip(
-      onPressed: onTap,
-      avatar: Icon(icon, color: accent, size: 17),
-      label: Text(label),
-      backgroundColor: panel,
-      side: const BorderSide(color: Colors.white10),
-    );
-  }
-}
-
-class _EmptyPanel extends StatelessWidget {
-  const _EmptyPanel({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    this.action,
-  });
-  final IconData icon;
-  final String title, subtitle;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: panelSoft.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, size: 30, color: accent),
-          const SizedBox(height: 8),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 5),
-          Text(
-            subtitle,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white60,
-              fontSize: 12,
-              height: 1.4,
-            ),
-          ),
-          if (action != null) ...[const SizedBox(height: 8), action!],
-        ],
       ),
     );
   }

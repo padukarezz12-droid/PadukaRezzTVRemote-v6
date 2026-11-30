@@ -1,6 +1,6 @@
-# PADUKA REZZ TV REMOTE — V6.0.0+11
+# PADUKA REZZ TV REMOTE — V6.1.0+12
 
-Project Flutter untuk mengontrol Android TV / Google TV melalui jaringan lokal menggunakan **Android TV Remote Protocol v2** (TLS pairing dan control channel). V6 dikembangkan dari snapshot source V5 yang tersedia pada sesi audit. Identitas paket tetap `com.padukarezz.tvremote`.
+Project Flutter untuk mengontrol Android TV / Google TV melalui jaringan lokal menggunakan **Android TV Remote Protocol v2** (TLS pairing dan control channel). V6.1 dikembangkan dari source snapshot V6.0.0 dan mempertahankan identitas serta protokol aplikasi. Identitas paket tetap `com.padukarezz.tvremote`.
 
 ## Fitur yang dipertahankan dari V5
 
@@ -10,7 +10,20 @@ Project Flutter untuk mengontrol Android TV / Google TV melalui jaringan lokal m
 - Input keyboard, live text injection, manual send, dan Backspace.
 - Device manager: saved devices, rename, favorite, riwayat koneksi, remove, reconnect.
 - Diagnostics, centralized error classification, sanitasi informasi sensitif, dan pengaturan auto reconnect.
-- Material 3 dark interface dan navigasi empat tab.
+- Material 3 adaptive interface, navigasi empat tab, dan semantic palette.
+
+
+## V6.1 Ultimate improvements
+
+- Persistent Dark, Light, and System themes.
+- Five accent presets: Teal, Blue, Violet, Amber, and Rose.
+- Optional system click feedback, alongside the existing haptic preference.
+- Configurable connection timeout from 5 to 60 seconds. A timed-out connection attempt explicitly disconnects the remote session.
+- Shared semantic palette tokens for the app shell, remote screens, and diagnostics.
+- Reusable remote UI components are separated into `remote_home_components.dart`.
+- GitHub Actions formats Dart sources in the temporary CI workspace, verifies formatter stability, runs analysis/tests, confirms APK/AAB files, and uploads SHA-256 checksums.
+
+The existing `auto_reconnect`, `haptics_enabled`, and `live_keyboard` preference keys are retained. Existing Android TV Remote Protocol v2 discovery, TLS pairing, and remote-command integration remain in place.
 
 ## Fitur V6 baru
 
@@ -34,7 +47,7 @@ TileService disediakan pada Android API 24+. Pada API 23 tile tidak tersedia; fi
 
 ## Toolchain dan build
 
-Konfigurasi yang dipertahankan dari snapshot V5: Flutter 3.50.1 stable di CI, Java 17, AGP 8.9.1, Gradle 8.11.1, compile/target SDK 36, min SDK 23. `android_tv_remote` masih di Git branch `main`; lockfile dan commit pin upstream belum tersedia. Karena itu, dependency resolution dan build perlu divalidasi di CI setelah source dipush.
+Toolchain pada snapshot ini: Flutter 3.50.1 stable di CI, Java 17, Android Gradle Plugin 9.1.1, Gradle Wrapper 9.3.1, Kotlin Gradle Plugin 2.2.10, compile/target SDK 36, dan min SDK mengikuti konfigurasi Flutter (periksa hasil konfigurasi Android saat build). `android_tv_remote` dideklarasikan dari Git branch `main`; `pubspec.lock` menyimpan resolved commit `ab353a8087d0864f4b7155c74661c12991300d26`. Workflow menggunakan `flutter pub get --enforce-lockfile` agar resolusi dependency tidak berubah diam-diam. Build tetap harus diverifikasi melalui GitHub Actions.
 
 ```bash
 flutter --version
@@ -57,7 +70,7 @@ Rilis saat ini masih menggunakan debug signing untuk build pengujian, bukan Goog
 
 ## GitHub Actions
 
-Workflow `.github/workflows/flutter-ci.yml` melakukan setup Java/Flutter/Gradle, `flutter pub get`, format, analyze, tests, APK dan AAB release serta checksum SHA-256. Trigger: push `main`/`master`, pull request, dan manual `workflow_dispatch`. Workflow hanya membuktikan build bila run GitHub Actions benar-benar selesai dengan status sukses.
+Workflow `.github/workflows/flutter-ci.yml` melakukan setup Java/Flutter/Gradle, `flutter pub get --enforce-lockfile`, format, analyze, tests, APK dan AAB release serta checksum SHA-256. Trigger: push `main`/`master`, pull request, dan manual `workflow_dispatch`. Workflow hanya membuktikan build bila run GitHub Actions benar-benar selesai dengan status sukses.
 
 ## Status validasi lingkungan ini
 

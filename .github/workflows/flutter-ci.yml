@@ -55,13 +55,15 @@ jobs:
           cd android && ./gradlew --version
 
       - name: Resolve Flutter dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
-      - name: Format Dart sources before analysis
-        run: dart format lib test
+      - name: Format and verify Dart sources
+        run: |
+          dart format lib test
+          dart format --output=none --set-exit-if-changed lib test
 
       - name: Analyze Dart and Flutter code
-        run: flutter analyze --no-fatal-infos
+        run: flutter analyze
 
       - name: Run unit and widget tests
         run: flutter test --reporter expanded
@@ -72,22 +74,25 @@ jobs:
       - name: Build release Android App Bundle
         run: flutter build appbundle --release
 
-      - name: Generate release checksums
+      - name: Verify release outputs
         shell: bash
         run: |
-          sha256sum build/app/outputs/flutter-apk/app-release.apk | tee build/app/outputs/flutter-apk/SHA256SUMS.txt
-          if [[ -f build/app/outputs/bundle/release/app-release.aab ]]; then
-            sha256sum build/app/outputs/bundle/release/app-release.aab | tee -a build/app/outputs/flutter-apk/SHA256SUMS.txt
-          fi
+          test -s build/app/outputs/flutter-apk/app-release.apk
+          test -s build/app/outputs/bundle/release/app-release.aab
+          mkdir -p build/release-checksums
+          sha256sum \
+            build/app/outputs/flutter-apk/app-release.apk \
+            build/app/outputs/bundle/release/app-release.aab \
+            | tee build/release-checksums/SHA256SUMS.txt
 
       - name: Upload APK and AAB artifacts
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: paduka-rezz-tv-remote-v6.0.0-android
+          name: paduka-rezz-tv-remote-v6.1.0-android
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/bundle/release/app-release.aab
-            build/app/outputs/flutter-apk/SHA256SUMS.txt
+            build/release-checksums/SHA256SUMS.txt
           if-no-files-found: warn
           retention-days: 14

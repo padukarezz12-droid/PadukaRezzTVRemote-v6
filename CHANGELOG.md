@@ -1,5 +1,17 @@
 # Changelog
 
+## 6.1.0+12 — Ultimate polish
+
+- Added persistent Dark, Light, and System appearance modes.
+- Added five selectable accent color presets with app-wide palette tokens.
+- Added optional system click feedback while preserving the existing haptic preference.
+- Added a configurable 5–60 second connection timeout; timed-out attempts explicitly disconnect the remote session.
+- Split reusable remote-control UI components into a dedicated Dart part file.
+- Updated diagnostics and remote surfaces to use semantic theme colors.
+- Tightened GitHub Actions formatting validation and required APK/AAB output verification.
+- Added unit tests for settings defaults, persistence, and input clamping.
+
+
 ## 6.0.0+11 — V6 Full Upgrade
 
 - Memperbaiki pairing input yang sebelumnya membatasi entry ke angka saja.
