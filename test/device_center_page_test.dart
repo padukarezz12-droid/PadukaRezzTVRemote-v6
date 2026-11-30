@@ -66,7 +66,11 @@ void main() {
       ),
     );
 
-    await tester.scrollUntilVisible(find.text('Home'), 260);
+    await tester.scrollUntilVisible(
+      find.text('Home'),
+      260,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Home'));
     await tester.pump();
     expect(sentKey, RemoteKeyCode.home);
@@ -100,7 +104,11 @@ void main() {
       ),
     );
 
-    await tester.scrollUntilVisible(find.text('Home'), 260);
+    await tester.scrollUntilVisible(
+      find.text('Home'),
+      260,
+      scrollable: find.byType(Scrollable).first,
+    );
     final homeButton = tester.widget<FilledButton>(
       find.ancestor(of: find.text('Home'), matching: find.byType(FilledButton)),
     );
