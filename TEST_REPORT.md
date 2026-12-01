@@ -1,52 +1,39 @@
-# Test Report — Paduka Rezz TV Remote V6
+# Test Report — Paduka Rezz TV Remote 6.3.0+14
 
-## Pemeriksaan yang dijalankan pada source snapshot di container
+## Changes covered
 
-| Pemeriksaan | Hasil | Keterangan |
-|---|---|---|
-| Parse pubspec YAML | PASS | Struktur YAML valid |
-| Android manifest/resource XML | PASS* | Dijalankan dengan XML parser; tidak menggantikan AAPT resource linking |
-| Launcher resource alias inspection | PASS* | Mipmap alias yang merujuk `@drawable` dihapus; real vector mipmap fallback tersedia |
-| Shell syntax bootstrap wrapper | PASS | `bash -n` |
-| Relative Dart imports | PASS* | Pemeriksaan referensi path source statis |
-| ZIP integrity | PASS | Arsip final diuji CRC setelah dibuat |
+- Added `AppSettingsStore` tests for safe defaults, persistence, invalid stored values, accent range normalization, and connection-timeout clamping.
+- Existing tests for pairing-code validation, connection state, diagnostics, device metadata/history, keyboard text patches, app metadata, and startup error rendering are retained.
+- GitHub Actions runs `dart format lib test` in the temporary runner workspace, then verifies the formatted result is stable with `--output=none --set-exit-if-changed`; it then runs `flutter analyze` and the test suite, verifies non-empty APK/AAB outputs, and uploads a combined SHA-256 checksum file. The formatter step does not create a commit back to this repository.
 
-## Static checks completed
+## Validation performed in this workspace
 
-- YAML parsing untuk `pubspec.yaml` dan workflow: PASS.
-- XML parsing untuk Android manifest/resources (11 file): PASS.
-- Metadata Quick Settings service, permission, exported flag dan QS_TILE action: PASS.
-- Launcher mipmap alias issue statis diperbaiki: alias mipmap yang menunjuk drawable dihapus dan fallback vector mipmap disediakan.
-- Seluruh relative Dart imports: PASS.
-- Versi pubspec/app_info konsisten: PASS.
-- Bash syntax bootstrap script: PASS.
+- Source and project configuration were inspected and edited.
+- GitHub Actions YAML and Android XML are checked separately by the packaging process.
+- Flutter/Dart SDK is not installed in this workspace, so `dart format`, `flutter analyze`, `flutter test`, APK build, and AAB build were NOT run here.
+- No physical Android TV is connected; discovery, TLS pairing, Quick Settings Tile behavior, and real remote commands remain device-side checks.
 
-## Unit tests ditambahkan
+## Required verification after pushing
 
-`test/pairing_code_test.dart` mencakup HEX valid, lowercase, paste dengan pemisah, karakter non-HEX, empty, short dan overlong input.
+Run the repository GitHub Actions workflow and confirm all quality checks and both release builds pass. Then install the APK on Android and verify discovery, hexadecimal pairing, saved-device reconnect, D-pad, volume/media, keyboard, touchpad, Quick Settings Tile, all three theme modes, accent presets, sound/haptic settings, and timeout recovery.
 
-## Belum dapat dijalankan di lingkungan ini
+Do not treat this report as a successful build certificate until GitHub Actions completes successfully.
 
-| Perintah/pengujian | Status |
-|---|---|
-| `flutter pub get` | NOT RUN — Flutter/Dart tidak tersedia dan git dependency belum diverifikasi dari CI |
-| `dart format lib test` | NOT RUN — Dart SDK tidak tersedia |
-| `flutter analyze` | NOT RUN — Flutter SDK tidak tersedia |
-| `flutter test` | NOT RUN — Flutter SDK tidak tersedia |
-| Kotlin compilation | NOT RUN — Android Gradle toolchain tidak tersedia |
-| `flutter build apk --release` | NOT RUN |
-| `flutter build appbundle --release` | NOT RUN |
-| Inspect TileService declaration from built APK | NOT RUN — APK belum dibangun |
-| Quick Settings UI test on Android 10–12 | NOT RUN — no physical device/emulator |
-| Android 13+ tile add prompt test | NOT RUN — no physical device/emulator |
-| Pairing and TV remote integration | NOT RUN — no physical Android TV |
 
-`PASS*` hanya bermakna pemeriksaan statis sederhana berhasil; bukan klaim compile atau runtime.
+## V6.2.0 validation additions
 
-## Known risks
+- Added widget coverage for Device Center summaries, quick key dispatch, and disconnected-state gating.
+- GitHub Actions is the authority for actual Flutter format/analyze/test and Android release build results.
 
-- Upstream `android_tv_remote` remains on branch `main`; CI dependency resolution can change if upstream changes. Pin a verified commit SHA and commit `pubspec.lock` after a successful dependency resolution.
-- TileService source and manifest are statically inspected only; Android platform compilation is still needed to validate API signatures against the exact SDK.
-- Quick Settings state is intentionally based on `last_device_id` in Flutter SharedPreferences and is not a live socket-health indicator.
-- System may deny add-tile request; manual Edit flow remains the fallback.
-- User must test pairing with TV firmware. The project accepts only protocol HEX codes (0-9/A-F), not general alphabetic codes.
+
+## V6.3.0 regression coverage added
+
+- `selectPreferredLocalIpv4` prefers a Wi-Fi address in the selected TV's /24 prefix and rejects loopback/link-local candidates.
+- VPN status produces an explicit diagnostic warning when the native network status reports `TRANSPORT_VPN`.
+- Connection state tests ensure a previous timeout does not override a newer disconnected state.
+- Device metadata tests cover malformed/blank/oversized favorites and bounded history display fields.
+- Device Center widget tests cover reconnect availability and disabled scan-progress state.
+
+## Validation boundary
+
+This packaging environment does not contain Flutter/Dart or Android SDK. The new source has not been locally formatted, analyzed, run through `flutter test`, compiled with Gradle, installed on a phone, or tested against a physical TV in this turn. The included GitHub Actions workflow is configured to perform formatting, analysis, tests, APK/AAB builds, checksums, and full-source ZIP packaging after the user pushes the archive. No V6.3.0 build success is claimed here.

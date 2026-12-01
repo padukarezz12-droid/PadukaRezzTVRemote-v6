@@ -93,6 +93,7 @@ class MainActivity : FlutterActivity() {
             "wifi" to (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true),
             "cellular" to (caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true),
             "ethernet" to (caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true),
+            "vpn" to (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true),
             "validated" to (caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
         )
     }

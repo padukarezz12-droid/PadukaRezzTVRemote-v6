@@ -106,7 +106,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
       case CheckResult.fail:
         return const Color(0xFFFF6B79);
       case CheckResult.unknown:
-        return Colors.white38;
+        return textMuted;
     }
   }
 
@@ -167,7 +167,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                       Expanded(
                         child: Text(
                           m.status.label,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w900,
                           ),
@@ -237,15 +237,15 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                                 children: [
                                   Text(
                                     c.name,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontWeight: FontWeight.w800,
                                       fontSize: 13,
                                     ),
                                   ),
                                   Text(
                                     c.detail,
-                                    style: const TextStyle(
-                                      color: Colors.white60,
+                                    style: TextStyle(
+                                      color: textSecondary,
                                       fontSize: 12,
                                     ),
                                   ),
@@ -262,10 +262,10 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
               if (err == null)
                 _card(
                   title: 'ERROR TERAKHIR',
-                  children: const [
+                  children: [
                     Text(
                       'Belum ada error tercatat di sesi ini.',
-                      style: TextStyle(color: Colors.white60, fontSize: 12),
+                      style: TextStyle(color: textSecondary, fontSize: 12),
                     ),
                   ],
                 )
@@ -275,7 +275,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                   children: [
                     Text(
                       '${err.code} · ${err.category.name}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: Color(0xFFFF6B79),
                         fontWeight: FontWeight.w900,
                       ),
@@ -283,31 +283,31 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                     const SizedBox(height: 4),
                     Text(
                       err.message,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 6),
                     _row('Waktu', _fmt(err.time)),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Kemungkinan penyebab',
-                      style: TextStyle(color: Colors.white54, fontSize: 11),
+                      style: TextStyle(color: textSecondary, fontSize: 11),
                     ),
                     for (final cause in err.causes)
                       Text(
                         '• $cause',
-                        style: const TextStyle(fontSize: 12, height: 1.4),
+                        style: TextStyle(fontSize: 12, height: 1.4),
                       ),
                     const SizedBox(height: 6),
                     Text(
                       'Solusi: ${err.solution}',
-                      style: const TextStyle(fontSize: 12, height: 1.4),
+                      style: TextStyle(fontSize: 12, height: 1.4),
                     ),
                     if (err.technical.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       Text(
                         err.technical,
-                        style: const TextStyle(
-                          color: Colors.white38,
+                        style: TextStyle(
+                          color: textMuted,
                           fontSize: 10,
                         ),
                       ),
@@ -332,9 +332,9 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                         padding: const EdgeInsets.symmetric(vertical: 3),
                         child: Text(
                           '${_fmt(e.time)}  ${e.code}  ${e.message}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
-                            color: Colors.white70,
+                            color: textSecondary,
                           ),
                         ),
                       ),
@@ -346,11 +346,11 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                 ),
               ],
               const SizedBox(height: 14),
-              const Text(
+              Text(
                 'Pemeriksaan hanya berjalan saat Anda menekan tombol, dan hanya menyentuh TV yang Anda pilih. '
                 'Tidak ada data yang dikirim keluar. Bluetooth belum didukung di versi ini.',
                 style: TextStyle(
-                  color: Colors.white38,
+                  color: textMuted,
                   fontSize: 11,
                   height: 1.4,
                 ),
@@ -374,7 +374,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
         Expanded(
           child: Text(
             label,
-            style: const TextStyle(color: Colors.white60, fontSize: 12),
+            style: TextStyle(color: textSecondary, fontSize: 12),
           ),
         ),
         const SizedBox(width: 14),
@@ -382,7 +382,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
           child: Text(
             value,
             textAlign: TextAlign.end,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
           ),
         ),
       ],
@@ -401,8 +401,8 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
         if (title != null) ...[
           Text(
             title,
-            style: const TextStyle(
-              color: Colors.white54,
+            style: TextStyle(
+              color: textSecondary,
               fontSize: 11,
               fontWeight: FontWeight.w900,
               letterSpacing: 1.5,

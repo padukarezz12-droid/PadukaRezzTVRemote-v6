@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 
 import 'app_info.dart';
+import 'app_settings.dart';
+import 'design/app_theme.dart';
 import 'remote_home.dart';
 
-const Color ink = Color(0xFF080B12);
-const Color panel = Color(0xFF111827);
-const Color panelSoft = Color(0xFF172235);
-const Color accent = Color(0xFF38D6C2);
-const Color accentBlue = Color(0xFF4A8DFF);
+export 'design/app_palette.dart';
 
 class PadukaRezzApp extends StatelessWidget {
   const PadukaRezzApp({super.key, this.startupError});
@@ -16,108 +14,27 @@ class PadukaRezzApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: accent,
-      brightness: Brightness.dark,
-      surface: panel,
-    );
-
-    return MaterialApp(
-      title: appName,
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        colorScheme: scheme,
-        scaffoldBackgroundColor: ink,
-        cardColor: panel,
-        dividerColor: Colors.white12,
-        splashFactory: InkSparkle.splashFactory,
-        appBarTheme: const AppBarTheme(
-          backgroundColor: ink,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          centerTitle: false,
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: const Color(0xFF0E1522),
-          indicatorColor: accent.withValues(alpha: 0.18),
-          labelTextStyle: WidgetStateProperty.resolveWith((states) {
-            final selected = states.contains(WidgetState.selected);
-            return TextStyle(
-              color: selected ? accent : Colors.white54,
-              fontSize: 10,
-              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-            );
-          }),
-        ),
-        bottomSheetTheme: const BottomSheetThemeData(
-          backgroundColor: panel,
-          modalBackgroundColor: panel,
-          showDragHandle: true,
-          dragHandleColor: Colors.white24,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+    final settings = AppSettingsStore.instance;
+    return AnimatedBuilder(
+      animation: settings,
+      builder: (context, _) {
+        return MaterialApp(
+          title: appName,
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.build(
+            brightness: Brightness.light,
+            seedColor: settings.accentColor,
           ),
-        ),
-        dialogTheme: DialogThemeData(
-          backgroundColor: panel,
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
+          darkTheme: AppTheme.build(
+            brightness: Brightness.dark,
+            seedColor: settings.accentColor,
           ),
-        ),
-        snackBarTheme: const SnackBarThemeData(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Color(0xFF243044),
-          contentTextStyle: TextStyle(color: Colors.white),
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: panelSoft,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 15,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: Colors.white10),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: accent, width: 1.4),
-          ),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            backgroundColor: accent,
-            foregroundColor: const Color(0xFF061516),
-            textStyle: const TextStyle(fontWeight: FontWeight.w800),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(15),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-          ),
-        ),
-        outlinedButtonTheme: OutlinedButtonThemeData(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.white,
-            side: const BorderSide(color: Colors.white12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(15),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          ),
-        ),
-      ),
-      home: startupError == null
-          ? const RemoteHome()
-          : _StartupErrorScreen(message: startupError!),
+          themeMode: settings.themeMode,
+          home: startupError == null
+              ? const RemoteHome()
+              : _StartupErrorScreen(message: startupError!),
+        );
+      },
     );
   }
 }
@@ -129,38 +46,55 @@ class _StartupErrorScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.error_outline_rounded,
-                  color: Colors.orangeAccent,
-                  size: 48,
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Inisialisasi aplikasi gagal',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  message,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white60, fontSize: 12),
-                ),
-                const SizedBox(height: 18),
-                const Text(
-                  'Tutup lalu buka kembali aplikasi. Jika masalah berulang, perbarui aplikasi dan pastikan Android TV Remote Service aktif di TV.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white54, height: 1.4),
-                ),
-              ],
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 88,
+                    height: 88,
+                    decoration: BoxDecoration(
+                      color: colorScheme.errorContainer,
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                    child: Icon(
+                      Icons.error_outline_rounded,
+                      color: colorScheme.error,
+                      size: 46,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Inisialisasi aplikasi gagal',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'Tutup lalu buka kembali aplikasi. Jika masalah berulang, perbarui aplikasi dan pastikan Android TV Remote Service aktif di TV.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

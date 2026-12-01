@@ -73,10 +73,7 @@ class ConnectionManager extends ChangeNotifier {
       case LinkState.error:
       case LinkState.disconnected:
         final err = lastError;
-        if (err != null &&
-            !err.time.isBefore(
-              _stateChangedAt.subtract(const Duration(seconds: 30)),
-            )) {
+        if (err != null && !err.time.isBefore(_stateChangedAt)) {
           switch (err.category) {
             case ErrorCategory.connection:
               if (err.code == errTimeout) return ConnectionStatus.timeout;

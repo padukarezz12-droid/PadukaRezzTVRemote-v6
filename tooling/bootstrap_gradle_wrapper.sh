@@ -3,7 +3,7 @@ set -euo pipefail
 
 # This archive intentionally avoids shipping an unverified wrapper JAR.
 # Generate the official Gradle wrapper using an installed Gradle CLI.
-GRADLE_VERSION="${GRADLE_VERSION:-8.11.1}"
+GRADLE_VERSION="${GRADLE_VERSION:-9.3.1}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ANDROID_DIR="$ROOT_DIR/android"
 TEMP_DIR="$(mktemp -d)"

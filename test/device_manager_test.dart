@@ -70,6 +70,27 @@ void main() {
     );
   });
 
+  test('favorite metadata ignores blank and oversized identifiers', () async {
+    await preferences.setStringList('device_favorite_ids_v1', <String>[
+      'tv-1',
+      '  ',
+      List<String>.filled(257, 'x').join(),
+      'tv-1',
+    ]);
+    expect(store.loadFavoriteIds(), <String>{'tv-1'});
+  });
+
+  test('history metadata bounds untrusted display strings', () async {
+    await store.recordConnection(
+      deviceId: 'tv-bounds',
+      deviceName: List<String>.filled(200, 'T').join(),
+      host: List<String>.filled(300, '1').join(),
+    );
+    final entry = store.loadHistory().single;
+    expect(entry.deviceName.length, DeviceManagerStore.maxDeviceNameLength);
+    expect(entry.host!.length, DeviceManagerStore.maxHostLength);
+  });
+
   test('malformed optional history is ignored safely', () async {
     await preferences.setString(
       'device_connection_history_v1',

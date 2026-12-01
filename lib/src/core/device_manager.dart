@@ -35,6 +35,7 @@ class DeviceHistoryEntry {
     final count = value['connectionCount'];
     if (id is! String ||
         id.trim().isEmpty ||
+        id.trim().length > 256 ||
         name is! String ||
         timestamp is! String ||
         count is! int) {
@@ -44,12 +45,25 @@ class DeviceHistoryEntry {
     final parsedTime = DateTime.tryParse(timestamp);
     if (parsedTime == null || count < 1) return null;
     final rawHost = value['host'];
+    final trimmedName = name.trim();
+    final safeName = trimmedName.isEmpty
+        ? 'Android TV'
+        : trimmedName.substring(
+            0,
+            trimmedName.length.clamp(0, DeviceManagerStore.maxDeviceNameLength).toInt(),
+          );
+    final host = rawHost is String ? rawHost.trim() : '';
     return DeviceHistoryEntry(
-      deviceId: id,
-      deviceName: name,
-      host: rawHost is String && rawHost.isNotEmpty ? rawHost : null,
+      deviceId: id.trim(),
+      deviceName: safeName,
+      host: host.isEmpty
+          ? null
+          : host.substring(
+              0,
+              host.length.clamp(0, DeviceManagerStore.maxHostLength).toInt(),
+            ),
       lastConnectedAt: parsedTime,
-      connectionCount: count,
+      connectionCount: count.clamp(1, 2147483647).toInt(),
     );
   }
 }
@@ -62,20 +76,38 @@ class DeviceManagerStore {
   static const String _favoritesKey = 'device_favorite_ids_v1';
   static const String _historyKey = 'device_connection_history_v1';
   static const int maxHistoryEntries = 25;
+  static const int maxFavoriteEntries = 100;
+  static const int maxDeviceNameLength = 120;
+  static const int maxHostLength = 253;
 
   final SharedPreferences _preferences;
 
   Set<String> loadFavoriteIds() {
-    final stored =
-        _preferences.getStringList(_favoritesKey) ?? const <String>[];
-    return stored.where((id) => id.trim().isNotEmpty).toSet();
+    try {
+      final stored =
+          _preferences.getStringList(_favoritesKey) ?? const <String>[];
+      return stored
+          .map((id) => id.trim())
+          .where((id) => id.isNotEmpty && id.length <= 256)
+          .take(maxFavoriteEntries)
+          .toSet();
+    } catch (_) {
+      // A malformed optional favorite list must not block app startup.
+      return <String>{};
+    }
   }
 
   Future<void> setFavorite(String deviceId, bool favorite) async {
     final id = deviceId.trim();
     if (id.isEmpty) return;
+    if (id.length > 256) {
+      throw ArgumentError.value(deviceId, 'deviceId', 'Maksimal 256 karakter.');
+    }
     final favorites = loadFavoriteIds();
     if (favorite) {
+      if (!favorites.contains(id) && favorites.length >= maxFavoriteEntries) {
+        throw StateError('Maksimal $maxFavoriteEntries perangkat dapat difavoritkan.');
+      }
       favorites.add(id);
     } else {
       favorites.remove(id);
@@ -84,10 +116,11 @@ class DeviceManagerStore {
   }
 
   List<DeviceHistoryEntry> loadHistory() {
-    final raw = _preferences.getString(_historyKey);
-    if (raw == null || raw.isEmpty) return const <DeviceHistoryEntry>[];
-
     try {
+      final raw = _preferences.getString(_historyKey);
+      if (raw == null || raw.isEmpty || raw.length > 128 * 1024) {
+        return const <DeviceHistoryEntry>[];
+      }
       final decoded = jsonDecode(raw);
       if (decoded is! List) return const <DeviceHistoryEntry>[];
       final entries = decoded
@@ -96,8 +129,8 @@ class DeviceManagerStore {
           .toList(growable: false);
       entries.sort((a, b) => b.lastConnectedAt.compareTo(a.lastConnectedAt));
       return entries.take(maxHistoryEntries).toList(growable: false);
-    } on FormatException {
-      // Corrupt optional history must never prevent remote control startup.
+    } catch (_) {
+      // Corrupt or mistyped optional history must never prevent startup.
       return const <DeviceHistoryEntry>[];
     }
   }
@@ -110,22 +143,34 @@ class DeviceManagerStore {
   }) async {
     final id = deviceId.trim();
     if (id.isEmpty) return;
+    if (id.length > 256) {
+      throw ArgumentError.value(deviceId, 'deviceId', 'Maksimal 256 karakter.');
+    }
 
     final now = connectedAt ?? DateTime.now();
+    final trimmedName = deviceName.trim();
+    final safeName = trimmedName.isEmpty
+        ? 'Android TV'
+        : trimmedName.substring(
+            0,
+            trimmedName.length.clamp(0, maxDeviceNameLength).toInt(),
+          );
+    final trimmedHost = host?.trim();
+    final safeHost = trimmedHost == null || trimmedHost.isEmpty
+        ? null
+        : trimmedHost.substring(0, trimmedHost.length.clamp(0, maxHostLength).toInt());
     final previous = loadHistory();
     final existing = previous.where((entry) => entry.deviceId == id);
     final oldEntry = existing.isEmpty ? null : existing.first;
     final next = <DeviceHistoryEntry>[
       DeviceHistoryEntry(
         deviceId: id,
-        deviceName: deviceName.trim().isEmpty
-            ? 'Android TV'
-            : deviceName.trim(),
-        host: host == null || host.trim().isEmpty
-            ? oldEntry?.host
-            : host.trim(),
+        deviceName: safeName,
+        host: safeHost ?? oldEntry?.host,
         lastConnectedAt: now,
-        connectionCount: (oldEntry?.connectionCount ?? 0) + 1,
+        connectionCount: ((oldEntry?.connectionCount ?? 0) + 1)
+            .clamp(1, 2147483647)
+            .toInt(),
       ),
       ...previous.where((entry) => entry.deviceId != id),
     ]..sort((a, b) => b.lastConnectedAt.compareTo(a.lastConnectedAt));
