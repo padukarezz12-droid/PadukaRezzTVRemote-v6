@@ -12,27 +12,34 @@ abstract final class AppTheme {
     final background = isDark
         ? const Color(0xFF080E19)
         : const Color(0xFFF3F6FB);
-    final surface = isDark ? const Color(0xFF111C2D) : const Color(0xFFFFFFFF);
+    final surface = isDark
+        ? const Color(0xFF111C2D)
+        : const Color(0xFFFFFFFF);
     final surfaceLow = isDark
         ? const Color(0xFF152338)
         : const Color(0xFFEDF2F8);
     final foreground = isDark
         ? const Color(0xFFF2F6FC)
         : const Color(0xFF172338);
-    final muted = isDark ? const Color(0xFFADBAD0) : const Color(0xFF5D6B80);
-    final outline = isDark ? const Color(0xFF2B3A50) : const Color(0xFFDCE4EF);
+    final muted = isDark
+        ? const Color(0xFFADBAD0)
+        : const Color(0xFF5D6B80);
+    final outline = isDark
+        ? const Color(0xFF2B3A50)
+        : const Color(0xFFDCE4EF);
     final scheme = ColorScheme.fromSeed(
       seedColor: seedColor,
       brightness: brightness,
       surface: surface,
     );
-    final textTheme = ThemeData(useMaterial3: true, brightness: brightness)
-        .textTheme
-        .apply(
-          bodyColor: foreground,
-          displayColor: foreground,
-          decorationColor: foreground,
-        );
+    final textTheme = ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+    ).textTheme.apply(
+      bodyColor: foreground,
+      displayColor: foreground,
+      decorationColor: foreground,
+    );
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(20),
     );
@@ -199,7 +206,11 @@ abstract final class AppTheme {
         color: seedColor,
         linearTrackColor: seedColor.withValues(alpha: 0.15),
       ),
-      dividerTheme: DividerThemeData(color: outline, thickness: 1, space: 1),
+      dividerTheme: DividerThemeData(
+        color: outline,
+        thickness: 1,
+        space: 1,
+      ),
     );
   }
 }

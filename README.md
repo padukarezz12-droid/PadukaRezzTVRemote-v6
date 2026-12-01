@@ -1,4 +1,4 @@
-# PADUKA REZZ TV REMOTE — V6.2.0+13
+# PADUKA REZZ TV REMOTE — V6.3.0+14
 
 Project Flutter untuk mengontrol Android TV / Google TV melalui jaringan lokal menggunakan **Android TV Remote Protocol v2** (TLS pairing dan control channel). V6.1 dikembangkan dari source snapshot V6.0.0 dan mempertahankan identitas serta protokol aplikasi. Identitas paket tetap `com.padukarezz.tvremote`.
 
@@ -70,19 +70,35 @@ Rilis saat ini masih menggunakan debug signing untuk build pengujian, bukan Goog
 
 ## GitHub Actions
 
-Workflow `.github/workflows/flutter-ci.yml` melakukan setup Java/Flutter/Gradle, `flutter pub get --enforce-lockfile`, format, analyze, tests, APK dan AAB release serta checksum SHA-256. Trigger: push `main`/`master`, pull request, dan manual `workflow_dispatch`. Workflow hanya membuktikan build bila run GitHub Actions benar-benar selesai dengan status sukses.
+Workflow `.github/workflows/flutter-ci.yml` melakukan setup Java/Flutter/Gradle, `flutter pub get --enforce-lockfile`, format, analyze, tests, APK dan AAB release serta checksum SHA-256. Trigger: push ke `main`/`master` atau branch upgrade V6.2/V6.3, pull request, dan manual `workflow_dispatch`. Workflow hanya membuktikan build bila run GitHub Actions benar-benar selesai dengan status sukses.
 
 ## Status validasi lingkungan ini
 
-Lingkungan audit tidak mempunyai Flutter/Dart SDK, Android SDK, Gradle CLI, atau akses build Android. Karena itu, source sudah diperiksa statis dan konfigurasi XML/YAML diuji secara lokal, tetapi Flutter analyze/test, Kotlin/Gradle compile, APK/AAB build, APK manifest inspection dan pengujian fisik tile/pairing belum dijalankan. Lihat `TEST_REPORT.md` dan `AUDIT_REPORT.md`.
+Lingkungan audit tidak mempunyai Flutter/Dart SDK atau Android SDK. Source dan konfigurasi diperiksa secara statis; Flutter analyze/test, Kotlin/Gradle compile, APK/AAB build dan pengujian fisik TV harus dikonfirmasi melalui GitHub Actions dan perangkat Android. Lihat `TEST_REPORT.md`, `AUDIT_REPORT.md`, `FEATURE_AUDIT_V6.3.0.md`, dan `NETWORK_SECURITY_AUDIT_V6.3.0.md`.
 
 ## Privasi
 
 Discovery hanya berjalan setelah tindakan pengguna. Tile tidak membutuhkan permission runtime tambahan. Manifest menggunakan permission jaringan yang sudah dipakai V5. Riwayat dan favorit lokal menyimpan metadata; credential pairing dikelola dependency remote. Jangan bagikan alamat IP/nama TV dari diagnostic report tanpa meninjaunya.
 
-## V6.2.0+13 — Device Center & Material 3 redesign
+## V6.2.0+13 — Device Center & Material 3 redesign (riwayat rilis)
 
 - Dedicated Device Center tab with connection state, device address, saved-device/favorite/history totals, and direct management actions.
 - Quick controls for Home, Back, Play/Pause, Mute, and volume, using the existing authenticated remote session; controls remain disabled while disconnected.
 - Centralized Material 3 theme tokens for dark/light modes, typography, cards, navigation, inputs, dialogs, buttons, chips, and sliders.
 - No dependency additions or protocol changes. Existing TLS pairing, saved-device persistence, auto-reconnect, remote D-pad, keyboard, touchpad, apps, diagnostics, and Android Quick Settings Tile stay in place.
+
+## V6.3.0+14 — Full-system reliability and workflow update
+
+- Discovery reads Android network transport state and surfaces a useful warning when a VPN/tunnel is active and no TVs are found; the scan is still attempted and is never blocked by that advisory check.
+- Diagnostics ranks local IPv4 candidates by matching the selected TV subnet and Wi-Fi/Ethernet interface names, while pushing typical VPN/tunnel interfaces below the local LAN candidate.
+- Device Center shows scan progress, prevents duplicate scan taps, and offers a one-tap reconnect to the last saved paired TV.
+- Saved-device management searches by display name or IP address and filters All/Favorites without changing the stored pairing identity.
+- Device history and favorites parsing now tolerates malformed preferences, bounds stored display metadata, caps history at 25 and favorites at 100, and rejects overlong metadata.
+- Preference writes are guarded; the app remains interactive if the settings store is temporarily unavailable and displays a persistence warning.
+- Connection status no longer lets an error from an earlier state masquerade as the current disconnected-state reason.
+- Added regression tests for VPN/interface selection, connection-state freshness, bounded device metadata, reconnect, and scan-progress gating.
+- CI uploads APK/AAB/checksums and a separate complete tracked-source Flutter ZIP. No new dependencies, permissions, protocol rewrite, or package-ID changes.
+
+The VPN and interface checks are diagnostic guidance only. Actual discovery/connection behavior still depends on Android routing, the router or hotspot, TV firmware, and the selected network.
+
+

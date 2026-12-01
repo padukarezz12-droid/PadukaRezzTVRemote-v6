@@ -3,12 +3,17 @@ part of 'remote_home.dart';
 /// Keeps Device Center composition separate from the connection implementation.
 extension _RemoteHomeDeviceCenterBuilder on _RemoteHomeState {
   Widget _buildDeviceCenterTab() {
+    final reconnectTarget = _lastSavedDevice;
     return DeviceCenterPage(
       connected: _connected,
-      connecting:
-          _isConnecting ||
+      connecting: _isConnecting ||
           _connectionState == ConnState.connecting ||
           _connectionState == ConnState.pairing,
+      discovering: _isDiscovering,
+      canReconnect: !_connected && reconnectTarget != null,
+      onReconnect: reconnectTarget == null
+          ? null
+          : () => _connectSaved(reconnectTarget),
       deviceName: _activeDeviceName,
       deviceHost: _activeDeviceHost,
       savedDeviceCount: _savedDevices.length,

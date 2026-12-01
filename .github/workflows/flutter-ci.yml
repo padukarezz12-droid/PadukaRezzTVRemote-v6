@@ -2,7 +2,7 @@ name: Paduka Rezz TV Remote CI
 
 on:
   push:
-    branches: [main, master, feature/v6.2.0-ultimate-rebuild]
+    branches: [main, master, feature/v6.2.0-ultimate-rebuild, feature/v6.3.0-full-upgrade]
   pull_request:
   workflow_dispatch:
 
@@ -47,6 +47,13 @@ jobs:
             bash tooling/bootstrap_gradle_wrapper.sh
           fi
 
+      - name: Verify V6.3 release metadata
+        run: |
+          grep -qx "version: 6.3.0+14" pubspec.yaml
+          grep -qx "const String appVersion = '6.3.0';" lib/src/app_info.dart
+          grep -qx "const int appBuildNumber = 14;" lib/src/app_info.dart
+          grep -qx "const String appVersionLabel = '\$appVersion+\$appBuildNumber';" lib/src/app_info.dart
+
       - name: Show toolchain versions
         run: |
           flutter --version
@@ -85,11 +92,59 @@ jobs:
             build/app/outputs/bundle/release/app-release.aab \
             | tee build/release-checksums/SHA256SUMS.txt
 
+      - name: Package complete tracked Flutter project ZIP
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p dist
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          import subprocess
+
+          root = Path('.')
+          tracked = subprocess.check_output(['git', 'ls-files', '-z']).split(b'\0')
+          excluded_dirs = {'.git', '.dart_tool', 'build', 'dist', '.idea', '.vscode'}
+          excluded_names = {'local.properties', 'key.properties', '.env'}
+          archive_path = Path('dist/PadukaRezzTVRemote-v6.3.0-FULL-SOURCE.zip')
+          added = 0
+          with ZipFile(archive_path, 'w', compression=ZIP_DEFLATED, compresslevel=9) as archive:
+              for raw in tracked:
+                  if not raw:
+                      continue
+                  relative = raw.decode('utf-8')
+                  path = Path(relative)
+                  parts = set(path.parts)
+                  if parts & excluded_dirs:
+                      continue
+                  if path.name in excluded_names or path.suffix.lower() in {'.jks', '.keystore'}:
+                      continue
+                  if path.name == 'local.properties' or not path.is_file():
+                      continue
+                  archive.write(path, arcname=relative)
+                  added += 1
+          if added < 40 or not archive_path.is_file() or archive_path.stat().st_size == 0:
+              raise SystemExit(f'Incomplete source ZIP: {added} tracked files')
+          print(f'Packaged {added} tracked project files: {archive_path} ({archive_path.stat().st_size} bytes)')
+          PY
+          sha256sum dist/PadukaRezzTVRemote-v6.3.0-FULL-SOURCE.zip | tee dist/SHA256SUMS-source.txt
+
+      - name: Upload complete Flutter project ZIP
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: paduka-rezz-tv-remote-v6.3.0-full-project
+          path: |
+            dist/PadukaRezzTVRemote-v6.3.0-FULL-SOURCE.zip
+            dist/SHA256SUMS-source.txt
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload APK and AAB artifacts
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: paduka-rezz-tv-remote-v6.2.0-android
+          name: paduka-rezz-tv-remote-v6.3.0-android
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/bundle/release/app-release.aab

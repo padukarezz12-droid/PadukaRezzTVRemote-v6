@@ -111,9 +111,9 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
         _deviceStore = deviceStore;
         _favoriteDeviceIds = deviceStore.loadFavoriteIds();
         _deviceHistory = deviceStore.loadHistory();
-        _autoReconnect = prefs.getBool('auto_reconnect') ?? true;
-        _hapticsEnabled = prefs.getBool('haptics_enabled') ?? true;
-        _liveKeyboard = prefs.getBool('live_keyboard') ?? true;
+        _autoReconnect = _readBoolPreference(prefs, 'auto_reconnect', true);
+        _hapticsEnabled = _readBoolPreference(prefs, 'haptics_enabled', true);
+        _liveKeyboard = _readBoolPreference(prefs, 'live_keyboard', true);
       });
       await _loadSavedDevices(allowAutoReconnect: true);
     } catch (error) {
@@ -125,7 +125,12 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
     try {
       final devices = await _remote.getSavedDevices();
       final prefs = await SharedPreferences.getInstance();
-      final lastId = prefs.getString('last_device_id');
+      String? lastId;
+      try {
+        lastId = prefs.getString('last_device_id');
+      } catch (_) {
+        // A malformed optional last-device pointer must not block device load.
+      }
       if (!mounted) return;
       SavedDevice? previousDevice;
       if (lastId != null) {
@@ -169,9 +174,23 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
     if (_isDiscovering) return;
     setState(() => _isDiscovering = true);
     var multicastLockRequested = false;
+    var vpnActive = false;
     List<TvDevice>? discovered;
 
     try {
+      try {
+        final network = await _discoveryChannel
+            .invokeMapMethod<String, dynamic>('networkStatus')
+            .timeout(const Duration(seconds: 2));
+        vpnActive = network?['vpn'] == true;
+      } on PlatformException {
+        // VPN status is advisory; discovery must still be attempted.
+      } on MissingPluginException {
+        // Non-Android/test environments may not expose the native channel.
+      } on TimeoutException {
+        // This is advisory only; a slow status query must never block discovery.
+      }
+
       // Android can filter multicast packets while the Wi-Fi multicast lock
       // is not held. A subnet-scan fallback is still available if this fails.
       try {
@@ -204,11 +223,14 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
     }
 
     if (discovered != null && mounted) {
-      await _showDevicePicker(discovered);
+      await _showDevicePicker(discovered, vpnActive: vpnActive);
     }
   }
 
-  Future<void> _showDevicePicker(List<TvDevice> devices) async {
+  Future<void> _showDevicePicker(
+    List<TvDevice> devices, {
+    bool vpnActive = false,
+  }) async {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: panel,
@@ -227,7 +249,9 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
               const SizedBox(height: 6),
               Text(
                 devices.isEmpty
-                    ? 'Belum ada TV ditemukan. Pastikan HP dan TV berada di jaringan Wi-Fi yang sama.'
+                    ? vpnActive
+                          ? 'VPN aktif terdeteksi dan bisa menghalangi discovery lokal. Coba nonaktifkan VPN sementara, pastikan HP dan TV satu Wi-Fi, lalu pindai ulang.'
+                          : 'Belum ada TV ditemukan. Pastikan HP dan TV berada di jaringan Wi-Fi yang sama.'
                     : '${devices.length} perangkat ditemukan di jaringan lokal.',
                 style: TextStyle(color: textSecondary),
               ),
@@ -236,7 +260,9 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                 _EmptyPanel(
                   icon: Icons.wifi_find_rounded,
                   title: 'TV belum ditemukan',
-                  subtitle: 'Coba pindai ulang atau periksa koneksi hotspot.',
+                  subtitle: vpnActive
+                      ? 'VPN atau isolasi jaringan dapat menghalangi penemuan TV. Periksa koneksi lokal lalu coba lagi.'
+                      : 'Coba pindai ulang atau periksa koneksi hotspot.',
                   action: TextButton.icon(
                     onPressed: () {
                       Navigator.pop(context);
@@ -393,9 +419,8 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
       await _connectWithTimeout(
         () => _remote.connect(device, onPairingCode: _requestPairingCode),
       );
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('last_device_id', device.id);
-      await _deviceStore?.recordConnection(
+      await _saveLastDeviceId(device.id);
+      await _recordDeviceConnection(
         deviceId: device.id,
         deviceName: device.name,
         host: device.host,
@@ -431,9 +456,8 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
           onPairingCode: _requestPairingCode,
         ),
       );
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('last_device_id', device.id);
-      await _deviceStore?.recordConnection(
+      await _saveLastDeviceId(device.id);
+      await _recordDeviceConnection(
         deviceId: device.id,
         deviceName: device.renamed.isNotEmpty ? device.renamed : device.name,
         host: device.host,
@@ -480,6 +504,69 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
       // disconnect so a late completion cannot leave a hidden remote session.
       _remote.disconnect();
       throw TimeoutException('Koneksi TV melewati batas $seconds detik.');
+    }
+  }
+
+  bool _readBoolPreference(
+    SharedPreferences preferences,
+    String key,
+    bool fallback,
+  ) {
+    try {
+      return preferences.getBool(key) ?? fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  Future<void> _saveLegacyPreference(String key, bool value) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final saved = await preferences.setBool(key, value);
+      if (!saved && mounted) {
+        _showMessage('Pengaturan belum berhasil disimpan.');
+      }
+    } catch (_) {
+      if (mounted) {
+        _showMessage('Penyimpanan pengaturan sementara tidak tersedia.');
+      }
+    }
+  }
+
+  Future<void> _saveLastDeviceId(String? deviceId) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (deviceId == null) {
+        await preferences.remove('last_device_id');
+      } else {
+        await preferences.setString('last_device_id', deviceId);
+      }
+    } catch (_) {
+      if (mounted) {
+        _showMessage(
+          'Koneksi tetap aktif, tetapi perangkat terakhir tidak dapat disimpan.',
+        );
+      }
+    }
+  }
+
+  Future<void> _recordDeviceConnection({
+    required String deviceId,
+    required String deviceName,
+    String? host,
+  }) async {
+    try {
+      await _deviceStore?.recordConnection(
+        deviceId: deviceId,
+        deviceName: deviceName,
+        host: host,
+      );
+    } catch (_) {
+      if (mounted) {
+        _showMessage(
+          'Koneksi berhasil, tetapi riwayat perangkat tidak dapat diperbarui.',
+        );
+      }
     }
   }
 
@@ -751,8 +838,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
       await _remote.removeSavedDevice(device.id);
       await _deviceStore?.removeDevice(device.id);
       if (_activeDeviceId == device.id) {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.remove('last_device_id');
+        await _saveLastDeviceId(null);
         _activeDeviceId = null;
         _activeDeviceName = 'Belum terhubung';
         _activeDeviceHost = '';
@@ -1254,7 +1340,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Gunakan Wi-Fi atau hotspot yang sama di HP dan TV. Jika TV tidak ditemukan, pastikan perangkat tidak memakai jaringan tamu atau isolasi perangkat.',
+                        'Gunakan Wi-Fi atau hotspot yang sama di HP dan TV. Jika TV tidak ditemukan, periksa jaringan tamu, isolasi perangkat, dan VPN yang dapat membatasi discovery lokal.',
                         style: TextStyle(
                           color: textSecondary,
                           fontSize: 11,
@@ -1478,8 +1564,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                         // Switching Live off must not erase text already sent to
                         // the TV. Keep the synchronization baseline for later edits.
                         setState(() => _liveKeyboard = value);
-                        final prefs = await SharedPreferences.getInstance();
-                        await prefs.setBool('live_keyboard', value);
+                        await _saveLegacyPreference('live_keyboard', value);
                         if (value && _textController.text.isNotEmpty) {
                           await _applyKeyboardText(_textController.text);
                         }
@@ -1759,6 +1844,21 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                     'Atur perilaku aplikasi Paduka Rezz TV Remote.',
                     style: TextStyle(color: textSecondary, fontSize: 12),
                   ),
+                  if (AppSettingsStore.instance.persistenceWarning != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFB454).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        AppSettingsStore.instance.persistenceWarning!,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
@@ -1771,8 +1871,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                     onChanged: (value) async {
                       setState(() => _autoReconnect = value);
                       updateSheet(() {});
-                      final prefs = await SharedPreferences.getInstance();
-                      await prefs.setBool('auto_reconnect', value);
+                      await _saveLegacyPreference('auto_reconnect', value);
                     },
                   ),
                   SwitchListTile.adaptive(
@@ -1786,8 +1885,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                     onChanged: (value) async {
                       setState(() => _hapticsEnabled = value);
                       updateSheet(() {});
-                      final prefs = await SharedPreferences.getInstance();
-                      await prefs.setBool('haptics_enabled', value);
+                      await _saveLegacyPreference('haptics_enabled', value);
                     },
                   ),
                   SwitchListTile.adaptive(
@@ -1802,8 +1900,7 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                       _keyboardTimer?.cancel();
                       setState(() => _liveKeyboard = value);
                       updateSheet(() {});
-                      final prefs = await SharedPreferences.getInstance();
-                      await prefs.setBool('live_keyboard', value);
+                      await _saveLegacyPreference('live_keyboard', value);
                       if (value && _textController.text.isNotEmpty) {
                         await _applyKeyboardText(_textController.text);
                       }
@@ -1938,7 +2035,9 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
                     onChangeEnd: (value) async {
                       await AppSettingsStore.instance
                           .setConnectionTimeoutSeconds(value.round());
-                      if (mounted) setState(() {});
+                      if (!mounted) return;
+                      setState(() {});
+                      updateSheet(() {});
                     },
                   ),
                   Divider(height: 22, color: borderSubtle),
@@ -2089,205 +2188,279 @@ class _RemoteHomeState extends State<RemoteHome> with WidgetsBindingObserver {
         return aName.toLowerCase().compareTo(bName.toLowerCase());
       });
     final recentHistory = _deviceHistory.take(8).toList(growable: false);
+    var deviceSearch = '';
+    var favoritesOnly = false;
 
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: panel,
       isScrollControlled: true,
       builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, updateSheet) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
-            child: SizedBox(
-              height: MediaQuery.of(sheetContext).size.height * 0.78,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Perangkat tersimpan',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Favorit ditampilkan lebih dahulu. Satu TV dapat aktif pada satu waktu.',
-                    style: TextStyle(color: textSecondary),
-                  ),
-                  const SizedBox(height: 12),
-                  Expanded(
-                    child: ListView(
+        builder: (sheetContext, updateSheet) {
+          final query = deviceSearch.trim().toLowerCase();
+          final visibleDevices = sortedDevices
+              .where((device) {
+                final name =
+                    (device.renamed.isNotEmpty ? device.renamed : device.name)
+                        .toLowerCase();
+                final host = (device.host ?? '').toLowerCase();
+                final matchesQuery =
+                    query.isEmpty ||
+                    name.contains(query) ||
+                    host.contains(query);
+                final matchesFavorite =
+                    !favoritesOnly || _favoriteDeviceIds.contains(device.id);
+                return matchesQuery && matchesFavorite;
+              })
+              .toList(growable: false);
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+              child: SizedBox(
+                height: MediaQuery.of(sheetContext).size.height * 0.78,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Perangkat tersimpan',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Favorit ditampilkan lebih dahulu. Satu TV dapat aktif pada satu waktu.',
+                      style: TextStyle(color: textSecondary),
+                    ),
+                    TextField(
+                      onChanged: (value) =>
+                          updateSheet(() => deviceSearch = value),
+                      textInputAction: TextInputAction.search,
+                      autocorrect: false,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search_rounded),
+                        hintText: 'Cari nama TV atau alamat IP',
+                      ),
+                    ),
+                    const SizedBox(height: 9),
+                    Wrap(
+                      spacing: 8,
                       children: [
-                        if (sortedDevices.isEmpty)
-                          _EmptyPanel(
-                            icon: Icons.devices_other_rounded,
-                            title: 'Belum ada perangkat',
-                            subtitle:
-                                'Cari TV dan selesaikan pairing untuk menyimpannya.',
-                            action: TextButton.icon(
-                              onPressed: () {
-                                Navigator.pop(sheetContext);
-                                _discoverDevices();
-                              },
-                              icon: const Icon(Icons.search_rounded),
-                              label: const Text('Cari TV'),
-                            ),
-                          )
-                        else ...[
-                          for (final device in sortedDevices)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: panelSoft,
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: ListTile(
-                                  leading: CircleAvatar(
-                                    backgroundColor: Color(0xFF1D3845),
-                                    child: Icon(
-                                      Icons.tv_rounded,
-                                      color: accent,
-                                    ),
-                                  ),
-                                  title: Text(
-                                    device.renamed.isNotEmpty
-                                        ? device.renamed
-                                        : device.name,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    '${device.host ?? 'IP belum diketahui'} • ${device.isPaired ? 'Paired' : 'Belum paired'}',
-                                  ),
-                                  onTap: () {
+                        ChoiceChip(
+                          label: const Text('Semua'),
+                          selected: !favoritesOnly,
+                          onSelected: (_) =>
+                              updateSheet(() => favoritesOnly = false),
+                        ),
+                        ChoiceChip(
+                          label: const Text('Favorit'),
+                          selected: favoritesOnly,
+                          onSelected: (_) =>
+                              updateSheet(() => favoritesOnly = true),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: ListView(
+                        children: [
+                          if (visibleDevices.isEmpty)
+                            _EmptyPanel(
+                              icon: sortedDevices.isEmpty
+                                  ? Icons.devices_other_rounded
+                                  : Icons.search_off_rounded,
+                              title: sortedDevices.isEmpty
+                                  ? 'Belum ada perangkat'
+                                  : 'Tidak ada hasil',
+                              subtitle: sortedDevices.isEmpty
+                                  ? 'Cari TV dan selesaikan pairing untuk menyimpannya.'
+                                  : 'Ubah kata kunci atau filter favorit untuk melihat perangkat.',
+                              action: TextButton.icon(
+                                onPressed: () {
+                                  if (sortedDevices.isEmpty) {
                                     Navigator.pop(sheetContext);
-                                    _connectSaved(device);
-                                  },
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton(
-                                        tooltip:
-                                            _favoriteDeviceIds.contains(
-                                              device.id,
-                                            )
-                                            ? 'Hapus dari favorit'
-                                            : 'Jadikan favorit',
-                                        onPressed: () async {
-                                          await _toggleFavorite(device);
-                                          if (sheetContext.mounted)
-                                            updateSheet(() {});
-                                        },
-                                        icon: Icon(
-                                          _favoriteDeviceIds.contains(device.id)
-                                              ? Icons.star_rounded
-                                              : Icons.star_border_rounded,
-                                          color:
+                                    _discoverDevices();
+                                  } else {
+                                    updateSheet(() {
+                                      deviceSearch = '';
+                                      favoritesOnly = false;
+                                    });
+                                  }
+                                },
+                                icon: Icon(
+                                  sortedDevices.isEmpty
+                                      ? Icons.search_rounded
+                                      : Icons.filter_alt_off_rounded,
+                                ),
+                                label: Text(
+                                  sortedDevices.isEmpty
+                                      ? 'Cari TV'
+                                      : 'Reset filter',
+                                ),
+                              ),
+                            )
+                          else ...[
+                            for (final device in visibleDevices)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: panelSoft,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: ListTile(
+                                    leading: CircleAvatar(
+                                      backgroundColor: Color(0xFF1D3845),
+                                      child: Icon(
+                                        Icons.tv_rounded,
+                                        color: accent,
+                                      ),
+                                    ),
+                                    title: Text(
+                                      device.renamed.isNotEmpty
+                                          ? device.renamed
+                                          : device.name,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      '${device.host ?? 'IP belum diketahui'} • ${device.isPaired ? 'Paired' : 'Belum paired'}',
+                                    ),
+                                    onTap: () {
+                                      Navigator.pop(sheetContext);
+                                      _connectSaved(device);
+                                    },
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          tooltip:
                                               _favoriteDeviceIds.contains(
                                                 device.id,
                                               )
-                                              ? const Color(0xFFFFC857)
-                                              : textSecondary,
+                                              ? 'Hapus dari favorit'
+                                              : 'Jadikan favorit',
+                                          onPressed: () async {
+                                            await _toggleFavorite(device);
+                                            if (sheetContext.mounted)
+                                              updateSheet(() {});
+                                          },
+                                          icon: Icon(
+                                            _favoriteDeviceIds.contains(
+                                                  device.id,
+                                                )
+                                                ? Icons.star_rounded
+                                                : Icons.star_border_rounded,
+                                            color:
+                                                _favoriteDeviceIds.contains(
+                                                  device.id,
+                                                )
+                                                ? const Color(0xFFFFC857)
+                                                : textSecondary,
+                                          ),
                                         ),
-                                      ),
-                                      PopupMenuButton<String>(
-                                        onSelected: (value) {
-                                          if (value == 'rename')
-                                            _renameDevice(device);
-                                          if (value == 'remove')
-                                            _removeDevice(device);
-                                        },
-                                        itemBuilder: (context) => const [
-                                          PopupMenuItem(
-                                            value: 'rename',
-                                            child: Text('Ubah nama'),
-                                          ),
-                                          PopupMenuItem(
-                                            value: 'remove',
-                                            child: Text('Hapus pairing'),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
+                                        PopupMenuButton<String>(
+                                          onSelected: (value) {
+                                            if (value == 'rename')
+                                              _renameDevice(device);
+                                            if (value == 'remove')
+                                              _removeDevice(device);
+                                          },
+                                          itemBuilder: (context) => const [
+                                            PopupMenuItem(
+                                              value: 'rename',
+                                              child: Text('Ubah nama'),
+                                            ),
+                                            PopupMenuItem(
+                                              value: 'remove',
+                                              child: Text('Hapus pairing'),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
-                        if (recentHistory.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          Text(
-                            'RIWAYAT KONEKSI',
-                            style: TextStyle(
-                              color: textSecondary,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 1.4,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          for (final entry in recentHistory)
-                            ListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(
-                                Icons.history_rounded,
+                          ],
+                          if (recentHistory.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              'RIWAYAT KONEKSI',
+                              style: TextStyle(
                                 color: textSecondary,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 1.4,
                               ),
-                              title: Text(
-                                entry.deviceName,
-                                style: TextStyle(fontWeight: FontWeight.w700),
-                              ),
-                              subtitle: Text(
-                                '${_formatHistoryTime(entry.lastConnectedAt)} • ${entry.connectionCount} koneksi',
-                              ),
-                              trailing: entry.host == null
-                                  ? null
-                                  : Text(
-                                      entry.host!,
-                                      style: TextStyle(
-                                        color: textMuted,
-                                        fontSize: 10,
+                            ),
+                            const SizedBox(height: 8),
+                            for (final entry in recentHistory)
+                              ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                leading: Icon(
+                                  Icons.history_rounded,
+                                  color: textSecondary,
+                                ),
+                                title: Text(
+                                  entry.deviceName,
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                subtitle: Text(
+                                  '${_formatHistoryTime(entry.lastConnectedAt)} • ${entry.connectionCount} koneksi',
+                                ),
+                                trailing: entry.host == null
+                                    ? null
+                                    : Text(
+                                        entry.host!,
+                                        style: TextStyle(
+                                          color: textMuted,
+                                          fontSize: 10,
+                                        ),
                                       ),
-                                    ),
+                              ),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: () async {
+                                  await _deviceStore?.clearHistory();
+                                  if (!mounted) return;
+                                  setState(
+                                    () =>
+                                        _deviceHistory = <DeviceHistoryEntry>[],
+                                  );
+                                  if (sheetContext.mounted)
+                                    Navigator.pop(sheetContext);
+                                  _showMessage('Riwayat koneksi dihapus.');
+                                },
+                                child: const Text('Hapus riwayat'),
+                              ),
                             ),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: () async {
-                                await _deviceStore?.clearHistory();
-                                if (!mounted) return;
-                                setState(
-                                  () => _deviceHistory = <DeviceHistoryEntry>[],
-                                );
-                                if (sheetContext.mounted)
-                                  Navigator.pop(sheetContext);
-                                _showMessage('Riwayat koneksi dihapus.');
-                              },
-                              child: const Text('Hapus riwayat'),
-                            ),
-                          ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(sheetContext);
-                        _discoverDevices();
-                      },
-                      icon: const Icon(Icons.wifi_find_rounded),
-                      label: const Text('Cari perangkat baru'),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          _discoverDevices();
+                        },
+                        icon: const Icon(Icons.wifi_find_rounded),
+                        label: const Text('Cari perangkat baru'),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

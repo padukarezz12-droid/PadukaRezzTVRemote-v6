@@ -7,6 +7,9 @@ class DeviceCenterPage extends StatelessWidget {
     super.key,
     required this.connected,
     required this.connecting,
+    this.discovering = false,
+    this.canReconnect = false,
+    this.onReconnect,
     required this.deviceName,
     required this.deviceHost,
     required this.savedDeviceCount,
@@ -24,6 +27,9 @@ class DeviceCenterPage extends StatelessWidget {
 
   final bool connected;
   final bool connecting;
+  final bool discovering;
+  final bool canReconnect;
+  final VoidCallback? onReconnect;
   final String deviceName;
   final String deviceHost;
   final int savedDeviceCount;
@@ -79,7 +85,10 @@ class DeviceCenterPage extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [scheme.primaryContainer, scheme.surfaceContainerHighest],
+              colors: [
+                scheme.primaryContainer,
+                scheme.surfaceContainerHighest,
+              ],
             ),
             border: Border.all(color: scheme.outlineVariant),
           ),
@@ -148,9 +157,7 @@ class DeviceCenterPage extends StatelessWidget {
               const SizedBox(height: 5),
               Text(
                 connected
-                    ? (deviceHost.isEmpty
-                          ? 'Terhubung melalui jaringan lokal'
-                          : deviceHost)
+                    ? (deviceHost.isEmpty ? 'Terhubung melalui jaringan lokal' : deviceHost)
                     : connecting
                     ? 'Sesi koneksi sedang disiapkan. Tunggu beberapa saat.'
                     : 'Hubungkan HP dan TV ke jaringan lokal yang sama.',
@@ -165,15 +172,27 @@ class DeviceCenterPage extends StatelessWidget {
                 runSpacing: 9,
                 children: [
                   FilledButton.icon(
-                    onPressed: connecting ? null : onDiscover,
-                    icon: const Icon(Icons.wifi_find_rounded),
-                    label: const Text('Cari TV'),
+                    onPressed: connecting || discovering ? null : onDiscover,
+                    icon: discovering
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.wifi_find_rounded),
+                    label: Text(discovering ? 'Mencari TV…' : 'Cari TV'),
                   ),
                   if (connected)
                     OutlinedButton.icon(
                       onPressed: onOpenRemote,
                       icon: const Icon(Icons.gamepad_rounded),
                       label: const Text('Buka Remote'),
+                    )
+                  else if (canReconnect && onReconnect != null)
+                    OutlinedButton.icon(
+                      onPressed: connecting ? null : onReconnect,
+                      icon: const Icon(Icons.replay_rounded),
+                      label: const Text('Sambung ulang'),
                     ),
                 ],
               ),
@@ -494,10 +513,7 @@ class _DeviceAction extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
+                    Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
                     const SizedBox(height: 3),
                     Text(
                       subtitle,

@@ -29,6 +29,32 @@ void main() {
     expect(m.lastError?.code, errUnexpectedDisconnect);
   });
 
+  test('old errors do not override a later disconnect state', () {
+    final m = ConnectionManager();
+    final errorTime = DateTime.now();
+    m.recordError(
+      AppError(
+        code: errTimeout,
+        category: ErrorCategory.connection,
+        time: errorTime,
+        message: 'Timeout',
+        causes: const <String>[],
+        solution: 'Coba lagi',
+        retryable: true,
+      ),
+    );
+    expect(m.status, ConnectionStatus.timeout);
+    m.updateState(
+      LinkState.connecting,
+      now: errorTime.add(const Duration(minutes: 1)),
+    );
+    m.updateState(
+      LinkState.disconnected,
+      now: errorTime.add(const Duration(minutes: 2)),
+    );
+    expect(m.status, ConnectionStatus.disconnected);
+  });
+
   test('user disconnect is not logged as error', () {
     final m = ConnectionManager();
     m.updateState(LinkState.connected);

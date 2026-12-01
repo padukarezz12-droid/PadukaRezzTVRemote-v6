@@ -36,6 +36,70 @@ class DeviceInfo {
       : 'Android $androidRelease (API ${sdkInt ?? '?'})';
 }
 
+/// One IPv4 address attached to a network interface.
+class LocalAddressCandidate {
+  const LocalAddressCandidate({required this.interfaceName, required this.address});
+
+  final String interfaceName;
+  final String address;
+}
+
+bool _isPrivateIpv4(List<int> bytes) {
+  if (bytes.length != 4) return false;
+  return bytes[0] == 10 ||
+      (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) ||
+      (bytes[0] == 192 && bytes[1] == 168);
+}
+
+/// Choose a likely LAN address rather than taking the first interface.
+/// A subnet matching the selected TV and Wi-Fi/Ethernet interfaces are preferred.
+String? selectPreferredLocalIpv4(
+  Iterable<LocalAddressCandidate> candidates, {
+  String? tvHost,
+}) {
+  final valid = <LocalAddressCandidate>[];
+  for (final candidate in candidates) {
+    final parsed = InternetAddress.tryParse(candidate.address);
+    if (parsed == null || parsed.type != InternetAddressType.IPv4) continue;
+    final bytes = parsed.rawAddress;
+    if (parsed.isLoopback ||
+        bytes[0] == 0 ||
+        (bytes[0] == 169 && bytes[1] == 254) ||
+        bytes[0] >= 224) {
+      continue;
+    }
+    valid.add(candidate);
+  }
+  if (valid.isEmpty) return null;
+
+  int score(LocalAddressCandidate candidate) {
+    final name = candidate.interfaceName.toLowerCase();
+    final address = InternetAddress.tryParse(candidate.address)!;
+    var value = _isPrivateIpv4(address.rawAddress) ? 20 : 0;
+    if (name.startsWith('wlan') || name.contains('wifi') || name.startsWith('ap')) {
+      value += 50;
+    } else if (name.startsWith('eth') || name.startsWith('en')) {
+      value += 40;
+    } else if (name.startsWith('rmnet') || name.startsWith('ccmni')) {
+      value += 5;
+    }
+    if (tvHost != null && tvHost.trim().isNotEmpty &&
+        sameSubnet24(candidate.address, tvHost.trim())) {
+      value += 100;
+    }
+    if (RegExp(r'^(tun|tap|ppp|ipsec|wg|utun|vpn|lo)').hasMatch(name)) {
+      value -= 1000;
+    }
+    return value;
+  }
+
+  valid.sort((a, b) {
+    final byScore = score(b).compareTo(score(a));
+    return byScore != 0 ? byScore : a.address.compareTo(b.address);
+  });
+  return valid.first.address;
+}
+
 /// True if both IPv4 addresses share the same /24 prefix. Heuristic only.
 bool sameSubnet24(String a, String b) {
   final addressA = InternetAddress.tryParse(a);
@@ -93,7 +157,7 @@ class DiagnosticsService {
     final checks = <DiagnosticCheck>[];
     String? localIp;
 
-    // 1. Network type from Android (ConnectivityManager).
+    // 1. Network type and VPN transport from Android ConnectivityManager.
     try {
       final net = await _channel.invokeMapMethod<String, dynamic>(
         'networkStatus',
@@ -127,7 +191,35 @@ class DiagnosticsService {
           const DiagnosticCheck(
             'Jaringan Android',
             CheckResult.warn,
-            'Hanya data seluler aktif; TV butuh Wi-Fi yang sama',
+            'Jaringan aktif bukan Wi-Fi/Ethernet; TV harus berada di LAN yang sama',
+          ),
+        );
+      }
+
+      final Object? vpnValue = net?['vpn'];
+      final bool? vpnActive = vpnValue is bool ? vpnValue : null;
+      if (vpnActive == true) {
+        checks.add(
+          const DiagnosticCheck(
+            'VPN / tunnel',
+            CheckResult.warn,
+            'VPN aktif dapat membatasi mDNS dan akses ke perangkat di jaringan lokal.',
+          ),
+        );
+      } else if (vpnActive == false) {
+        checks.add(
+          const DiagnosticCheck(
+            'VPN / tunnel',
+            CheckResult.pass,
+            'Tidak ada VPN aktif pada jaringan utama.',
+          ),
+        );
+      } else {
+        checks.add(
+          const DiagnosticCheck(
+            'VPN / tunnel',
+            CheckResult.unknown,
+            'Status VPN tidak tersedia pada perangkat ini.',
           ),
         );
       }
@@ -139,12 +231,26 @@ class DiagnosticsService {
           'Tidak dapat dibaca (${e.code})',
         ),
       );
+      checks.add(
+        const DiagnosticCheck(
+          'VPN / tunnel',
+          CheckResult.unknown,
+          'Status VPN tidak tersedia pada perangkat ini.',
+        ),
+      );
     } on MissingPluginException {
       checks.add(
         const DiagnosticCheck(
           'Jaringan Android',
           CheckResult.unknown,
           'Tidak tersedia',
+        ),
+      );
+      checks.add(
+        const DiagnosticCheck(
+          'VPN / tunnel',
+          CheckResult.unknown,
+          'Status VPN tidak tersedia pada perangkat ini.',
         ),
       );
     } catch (_) {
@@ -155,6 +261,13 @@ class DiagnosticsService {
           'Informasi jaringan tidak dapat dibaca',
         ),
       );
+      checks.add(
+        const DiagnosticCheck(
+          'VPN / tunnel',
+          CheckResult.unknown,
+          'Status VPN tidak tersedia pada perangkat ini.',
+        ),
+      );
     }
 
     // 2. Local IPv4 address.
@@ -162,11 +275,15 @@ class DiagnosticsService {
       final interfaces = await NetworkInterface.list(
         type: InternetAddressType.IPv4,
       );
-      for (final iface in interfaces) {
-        for (final addr in iface.addresses) {
-          if (!addr.isLoopback && localIp == null) localIp = addr.address;
-        }
-      }
+      final candidates = <LocalAddressCandidate>[
+        for (final iface in interfaces)
+          for (final address in iface.addresses)
+            LocalAddressCandidate(
+              interfaceName: iface.name,
+              address: address.address,
+            ),
+      ];
+      localIp = selectPreferredLocalIpv4(candidates, tvHost: tvHost);
       checks.add(
         localIp == null
             ? const DiagnosticCheck(

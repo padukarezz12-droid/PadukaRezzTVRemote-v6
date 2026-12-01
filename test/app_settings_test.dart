@@ -60,10 +60,7 @@ void main() {
     final restored = AppSettingsStore();
     await restored.load();
 
-    expect(
-      restored.accentPresetIndex,
-      AppSettingsStore.accentPresets.length - 1,
-    );
+    expect(restored.accentPresetIndex, AppSettingsStore.accentPresets.length - 1);
     expect(
       restored.connectionTimeoutSeconds,
       AppSettingsStore.minConnectionTimeoutSeconds,

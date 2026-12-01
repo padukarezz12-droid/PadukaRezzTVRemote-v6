@@ -306,7 +306,10 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                       const SizedBox(height: 6),
                       Text(
                         err.technical,
-                        style: TextStyle(color: textMuted, fontSize: 10),
+                        style: TextStyle(
+                          color: textMuted,
+                          fontSize: 10,
+                        ),
                       ),
                     ],
                     if (err.retryable && widget.onRetry != null) ...[
@@ -329,7 +332,10 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                         padding: const EdgeInsets.symmetric(vertical: 3),
                         child: Text(
                           '${_fmt(e.time)}  ${e.code}  ${e.message}',
-                          style: TextStyle(fontSize: 11, color: textSecondary),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: textSecondary,
+                          ),
                         ),
                       ),
                     TextButton(
@@ -343,7 +349,11 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
               Text(
                 'Pemeriksaan hanya berjalan saat Anda menekan tombol, dan hanya menyentuh TV yang Anda pilih. '
                 'Tidak ada data yang dikirim keluar. Bluetooth belum didukung di versi ini.',
-                style: TextStyle(color: textMuted, fontSize: 11, height: 1.4),
+                style: TextStyle(
+                  color: textMuted,
+                  fontSize: 11,
+                  height: 1.4,
+                ),
               ),
             ],
           );

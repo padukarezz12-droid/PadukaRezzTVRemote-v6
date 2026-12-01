@@ -34,7 +34,10 @@ class _DashboardMetric extends StatelessWidget {
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
           ),
           const SizedBox(height: 3),
-          Text(label, style: TextStyle(color: textSecondary, fontSize: 9)),
+          Text(
+            label,
+            style: TextStyle(color: textSecondary, fontSize: 9),
+          ),
         ],
       ),
     );
@@ -99,7 +102,10 @@ class _DashboardAction extends StatelessWidget {
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 9, color: textSecondary),
+                      style: TextStyle(
+                        fontSize: 9,
+                        color: textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -214,10 +220,16 @@ class _ConnectionCard extends StatelessWidget {
                   IconButton(
                     onPressed: onDisconnect,
                     tooltip: 'Putuskan',
-                    icon: Icon(Icons.link_off_rounded, color: textSecondary),
+                    icon: Icon(
+                      Icons.link_off_rounded,
+                      color: textSecondary,
+                    ),
                   )
                 else
-                  Icon(Icons.chevron_right_rounded, color: textSecondary),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: textSecondary,
+                  ),
               ],
             ),
           ),
@@ -316,7 +328,11 @@ class _Dpad extends StatelessWidget {
                       ),
                     ],
                   ),
-                  child: Icon(Icons.circle, color: textPrimary, size: 15),
+                  child: Icon(
+                    Icons.circle,
+                    color: textPrimary,
+                    size: 15,
+                  ),
                 ),
               ),
               _key(
@@ -516,7 +532,9 @@ class _MediaButton extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: emphasized ? accent.withValues(alpha: 0.18) : panel,
                   borderRadius: BorderRadius.circular(15),
-                  border: Border.all(color: emphasized ? accent : borderSubtle),
+                  border: Border.all(
+                    color: emphasized ? accent : borderSubtle,
+                  ),
                 ),
                 child: Icon(
                   icon,
@@ -595,7 +613,10 @@ class _VerticalControl extends StatelessWidget {
               ),
             ],
           ),
-          Text(middleLabel, style: TextStyle(fontSize: 8, color: textMuted)),
+          Text(
+            middleLabel,
+            style: TextStyle(fontSize: 8, color: textMuted),
+          ),
         ],
       ),
     );
@@ -711,7 +732,11 @@ class _EmptyPanel extends StatelessWidget {
           Text(
             subtitle,
             textAlign: TextAlign.center,
-            style: TextStyle(color: textSecondary, fontSize: 12, height: 1.4),
+            style: TextStyle(
+              color: textSecondary,
+              fontSize: 12,
+              height: 1.4,
+            ),
           ),
           if (action != null) ...[const SizedBox(height: 8), action!],
         ],

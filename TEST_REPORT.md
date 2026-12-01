@@ -1,4 +1,4 @@
-# Test Report — Paduka Rezz TV Remote 6.2.0+13
+# Test Report — Paduka Rezz TV Remote 6.3.0+14
 
 ## Changes covered
 
@@ -23,4 +23,17 @@ Do not treat this report as a successful build certificate until GitHub Actions 
 ## V6.2.0 validation additions
 
 - Added widget coverage for Device Center summaries, quick key dispatch, and disconnected-state gating.
-- Run `bash /path/to/paduka-v620-full-upgrade/verify_build.sh` to format, resolve locked dependencies, analyze, test, build APK/AAB, and generate checksums. No build result is assumed until this script completes successfully.
+- GitHub Actions is the authority for actual Flutter format/analyze/test and Android release build results.
+
+
+## V6.3.0 regression coverage added
+
+- `selectPreferredLocalIpv4` prefers a Wi-Fi address in the selected TV's /24 prefix and rejects loopback/link-local candidates.
+- VPN status produces an explicit diagnostic warning when the native network status reports `TRANSPORT_VPN`.
+- Connection state tests ensure a previous timeout does not override a newer disconnected state.
+- Device metadata tests cover malformed/blank/oversized favorites and bounded history display fields.
+- Device Center widget tests cover reconnect availability and disabled scan-progress state.
+
+## Validation boundary
+
+This packaging environment does not contain Flutter/Dart or Android SDK. The new source has not been locally formatted, analyzed, run through `flutter test`, compiled with Gradle, installed on a phone, or tested against a physical TV in this turn. The included GitHub Actions workflow is configured to perform formatting, analysis, tests, APK/AAB builds, checksums, and full-source ZIP packaging after the user pushes the archive. No V6.3.0 build success is claimed here.

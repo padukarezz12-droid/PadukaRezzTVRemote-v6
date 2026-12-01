@@ -1,5 +1,16 @@
 # Changelog
 
+## 6.3.0+14 — Full-system reliability update
+
+- Improved local network diagnostics to prefer the TV-matching Wi-Fi/Ethernet IPv4 interface over VPN/tunnel candidates.
+- Added VPN/tunnel status to native network diagnostics and actionable no-TV-found guidance without suppressing discovery.
+- Added Device Center reconnect and scan-progress states, plus saved-device name/IP search and favorites filter.
+- Hardened preferences and device metadata against unavailable storage, malformed saved values, and oversized display fields.
+- Prevented stale connection errors from overriding a newer disconnected state.
+- Added regression coverage and CI packaging for a complete Flutter source ZIP alongside APK/AAB/checksum artifacts.
+- Preserved app ID, TLS pairing flow, existing remote controls, dependency lockfile, Android permissions, and Gradle/Kotlin toolchain.
+
+
 ## 6.2.0+13 — Device Center & Material 3 rebuild
 
 - Added a fifth Device Center destination with a live connection panel and device statistics.

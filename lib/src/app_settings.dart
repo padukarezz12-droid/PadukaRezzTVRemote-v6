@@ -39,12 +39,14 @@ class AppSettingsStore extends ChangeNotifier {
   int _accentPresetIndex = 0;
   bool _soundFeedbackEnabled = false;
   int _connectionTimeoutSeconds = defaultConnectionTimeoutSeconds;
+  String? _persistenceWarning;
 
   ThemeMode get themeMode => _themeMode;
   int get accentPresetIndex => _accentPresetIndex;
   Color get accentColor => accentPresets[_accentPresetIndex];
   bool get soundFeedbackEnabled => _soundFeedbackEnabled;
   int get connectionTimeoutSeconds => _connectionTimeoutSeconds;
+  String? get persistenceWarning => _persistenceWarning;
 
   bool get isDark {
     switch (_themeMode) {
@@ -74,8 +76,27 @@ class AppSettingsStore extends ChangeNotifier {
         preferences.getInt(connectionTimeoutKey) ??
             defaultConnectionTimeoutSeconds,
       );
+      _persistenceWarning = null;
     } catch (_) {
       // Optional presentation settings must never block remote startup.
+      _persistenceWarning =
+          'Penyimpanan pengaturan tidak tersedia; perubahan hanya berlaku sementara.';
+    }
+    notifyListeners();
+  }
+
+  Future<void> _persist(
+    Future<bool> Function(SharedPreferences preferences) write,
+  ) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final saved = await write(preferences);
+      _persistenceWarning = saved
+          ? null
+          : 'Pengaturan belum berhasil disimpan ke perangkat.';
+    } catch (_) {
+      _persistenceWarning =
+          'Penyimpanan pengaturan gagal; perubahan hanya berlaku sementara.';
     }
     notifyListeners();
   }
@@ -84,8 +105,7 @@ class AppSettingsStore extends ChangeNotifier {
     if (_themeMode == value) return;
     _themeMode = value;
     notifyListeners();
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setString(themeModeKey, value.name);
+    await _persist((preferences) => preferences.setString(themeModeKey, value.name));
   }
 
   Future<void> setAccentPreset(int value) async {
@@ -93,16 +113,14 @@ class AppSettingsStore extends ChangeNotifier {
     if (_accentPresetIndex == next) return;
     _accentPresetIndex = next;
     notifyListeners();
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setInt(accentPresetKey, next);
+    await _persist((preferences) => preferences.setInt(accentPresetKey, next));
   }
 
   Future<void> setSoundFeedbackEnabled(bool value) async {
     if (_soundFeedbackEnabled == value) return;
     _soundFeedbackEnabled = value;
     notifyListeners();
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setBool(soundFeedbackKey, value);
+    await _persist((preferences) => preferences.setBool(soundFeedbackKey, value));
   }
 
   Future<void> setConnectionTimeoutSeconds(int value) async {
@@ -110,8 +128,7 @@ class AppSettingsStore extends ChangeNotifier {
     if (_connectionTimeoutSeconds == next) return;
     _connectionTimeoutSeconds = next;
     notifyListeners();
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setInt(connectionTimeoutKey, next);
+    await _persist((preferences) => preferences.setInt(connectionTimeoutKey, next));
   }
 
   static int _clampTimeout(int value) => value
